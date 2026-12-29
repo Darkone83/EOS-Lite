@@ -4,10 +4,12 @@
 
 | I want to… | Guide |
 | --- | --- |
+| Read the RC1 overview and choose an installation method | [RC1 release notes](EOS-Lite-RC1-Release-Notes.md) |
+| Stage a new board, repair one component or save a full USB backup | [Open Web Manager](https://darkone83.dev/EOSLite/) · [Web Manager guide](../tools/README.md#web-manager) |
 | See what changed and upgrade from r0.12.1 | [r0.14.3 release notes](EOS-Lite-r0.14.3-Release-Notes.md) |
 | Check carrier orientation, motherboard revision or the 1.6 rebuild | [Carrier](../PCB/README.md) |
 | Build the C6 image or inspect flash offsets | [Build and flash](../ESP32%20C6/README.md#build-and-flash) · [Layout](../ESP32%20C6/README.md#flash-layout) |
-| Update an existing board without losing banks | [USB backup and update choices](../tools/README.md#backups-and-loader-updates) |
+| Compare update choices or restore a full flash backup | [Desktop Manager and Xbox update options](../tools/README.md#backups-and-loader-updates) |
 | Replace Loader from a dashboard or back up banks to the Xbox hard drive | [Updater](../Updater/README.md) |
 | Build and pack Xbox applications | [Loader](../Loader/README.md) · [Recovery](../Recovery/README.md) · [Packers](../tools/README.md#loader-packaging) |
 | Force Recovery at power-on | [V1.1 pad location](../PCB/README.md#recovery-bridge) · [Entry and exit](../Recovery/README.md#enter-recovery) |

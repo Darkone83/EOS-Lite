@@ -6,7 +6,8 @@ Updater runs from an Xbox dashboard. Use it to replace an installed Loader, mana
 | --- | --- |
 | Update a working Loader from the dashboard | Updater with a tagged 2 MiB Loader image |
 | Repair a Loader that will not start | [Recovery](../Recovery/README.md#repair-the-loader), installed separately |
-| Install the C6 firmware, update its partition table or take a full flash backup | [Manager](../tools/README.md#backups-and-loader-updates) over USB |
+| Stage the bundled components, repair one component or save a full backup over USB | [Web Manager](../tools/README.md#web-manager) |
+| Change the partition layout, install local builds or restore a full flash backup | [Desktop Manager 1.4](../tools/README.md#backups-and-loader-updates) over USB |
 
 ## Build and launch
 
@@ -16,7 +17,7 @@ Updater runs from an Xbox dashboard. Use it to replace an installed Loader, mana
 
 ## Update Loader
 
-Before updating, save a full flash backup with Manager and install Recovery. If Recovery is absent, a power failure during an update may require USB repair.
+Before updating, save a full flash backup over USB and confirm Recovery is installed. Web Manager includes Recovery when you use **Stage board**. For a desktop installation, use **Board → Recovery mode**. If Recovery is absent, a power failure during an update may require USB repair.
 
 1. Open **Update EOS Lite**. Select **Choose a file** for a trusted local [packed Loader](../Loader/README.md#build-and-pack) or **Download from the server** to fetch the available Loader.
 2. Check the source, new version and installed version. Updater accepts a reinstall or downgrade. Press **B** to cancel or **START** to install. Leave the console powered on until the operation finishes.

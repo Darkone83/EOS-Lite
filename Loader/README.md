@@ -20,9 +20,11 @@ The last two arguments add the Loader product tag and version required by [Updat
 
 ## Install or replace
 
-**First install.** Disconnect the carrier from the Xbox and connect USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Manager and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately before returning the board to the console.
+**Bundled install.** [Web Manager → Stage board](../tools/README.md#web-manager) installs Loader with firmware and Recovery on an erased board or a matching layout. To replace just the bundled Loader over USB, use **Repair → EOS Lite Loader · Bank 0**.
 
-**Existing installation.** Loader cannot replace itself. If you can reach a dashboard, [Updater 0.1.0](../Updater/README.md#update-loader) accepts a tagged Loader image and writes just Bank 0. Updater requires C6 r0.13.0 or later and has passed testing on original Xbox hardware. For a Loader that will not start, use [Recovery's in-place install](../Recovery/README.md#repair-the-loader). Replacing an existing Loader with Manager backs up and erases the whole board. See [backup and restore](../tools/README.md#backups-and-loader-updates).
+**First install from a local build.** Disconnect the carrier from the Xbox and connect USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Desktop Manager 1.4 and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately and disconnect USB before returning the board to the console.
+
+**Existing installation.** Loader cannot replace itself. If you can reach a dashboard, [Updater 0.1.0](../Updater/README.md#update-loader) accepts a tagged Loader image and writes just Bank 0. Updater requires C6 r0.13.0 or later and has passed testing on original Xbox hardware. For a Loader that will not start, use [Recovery's in-place install](../Recovery/README.md#repair-the-loader). Replacing an existing Loader with Desktop Manager backs up and erases the whole board. See [backup and restore](../tools/README.md#backups-and-loader-updates).
 
 ## Working with banks
 

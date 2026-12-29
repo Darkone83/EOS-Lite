@@ -5,7 +5,9 @@
 # EOS Lite
 
 **A compact original Xbox modchip by Darkone83**  
-Firmware **r0.14.3** · Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+Firmware **r0.14.3** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+
+**[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · [RC1 release notes](docs/EOS-Lite-RC1-Release-Notes.md) · [USB setup guide](tools/README.md#web-manager)
 
 EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero. Use the Xbox Loader to switch between images, program banks and set their LED colors. You can also boot a selected BIOS directly. Use [Updater](Updater/README.md) from a dashboard to replace Loader or save a bank backup to the Xbox hard drive. The desktop Manager handles USB programming and full flash backups.
 
@@ -18,16 +20,17 @@ EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero.
   <img src="PCB/PCB_Back.png" width="36%" alt="EOS Lite carrier, back">
 </p>
 
-**Upgrading from r0.12.1?** Read the [r0.14.3 release notes](docs/EOS-Lite-r0.14.3-Release-Notes.md) before flashing. Back up the board and use the matching partition table.
-
 ## Getting started
 
-1. Check the [carrier and wiring](PCB/README.md). Xbox 1.6 requires a rebuilt LPC connection including LFRAME# at pin 3. Leave D0 disconnected on that revision.
-2. Disconnect the carrier from the Xbox before attaching USB. For an existing board, [back up the full flash](tools/README.md#backups-and-loader-updates) first. [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Include the new partition table when upgrading.
-3. Install your own BIOS or [build and install Loader](Loader/README.md). For automatic repair, install the [Recovery application](Recovery/README.md) separately in Manager under **Board → Recovery mode**. Do not drag the Recovery file onto Manager. Manager 1.4 treats a dropped 2 MiB file as a Loader.
-4. Disconnect USB before fitting or powering the carrier. With the bridge open, a normal cold start uses the configured power-on bank. A warm reset usually keeps the selected bank.
+**Upgrading from r0.12.1 or changing the flash layout?** Use Desktop Manager 1.4 and follow the [migration steps](docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121). Web Manager can stage an erased board or a board with a matching EOS Lite layout.
 
-This source tree requires your own compatible boot template or BIOS. It contains no compiled firmware, packed Xbox application or SDK.
+1. Check the [carrier and wiring](PCB/README.md). Xbox 1.6 requires a rebuilt LPC connection including LFRAME# at pin 3. Leave D0 disconnected on that revision.
+2. **Disconnect the carrier from the Xbox before attaching USB.** Open [Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge and choose **Connect USB**. On an existing board, use **Backup** first and keep the file private.
+3. Choose **Stage board** to install firmware, Loader and Recovery together. Review the versions before **Write & verify**. Staging preserves BIOS banks and startup settings on matching layouts, but it can replace newer components.
+4. Wait for verification to finish, then unplug USB before fitting the carrier. Leave the Recovery pads open. A new board boots into Loader. An existing board keeps its configured power-on target.
+5. Use [Loader](Loader/README.md#working-with-banks) or [Desktop Manager](tools/README.md#usb-programming) to program your own BIOS. Web Manager does not accept BIOS uploads. [Updater](Updater/README.md) runs separately from the Xbox dashboard.
+
+**Building from source?** [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Use Desktop Manager to install your own BIOS or [packed Loader](Loader/README.md#install-or-replace), then install [Recovery](Recovery/README.md#build-and-install) through **Board → Recovery mode**. Supply your own compatible boot template or BIOS. This repository contains no compiled firmware, packed Xbox application or SDK.
 
 ## What fits on the board
 
@@ -46,7 +49,7 @@ A 512 KiB image uses two adjacent slots and a 1 MiB image uses four. A full set 
 - **Select a bank without a PC.** While the Xbox is running normally, press the module's BOOT button for about half a second and release. The LED previews the next populated selection for the next power-on.
 - **Request Recovery.** With a Recovery image installed, hold BOOT for five seconds while the console is running. Wait for the rainbow LED and power-cycle the console. Holding BOOT during power-up enters the C6 download mode.
 - **Force Recovery at power-on.** With power and USB disconnected, close the [Recovery bridge](PCB/README.md#recovery-bridge). **Restart** in Recovery tries the selected Loader or BIOS once. Power off and reopen the bridge to resume normal cold starts.
-- **Replace an installed Loader.** If the dashboard runs, [Updater 0.1.0](Updater/README.md#update-loader) can install a tagged Loader in place. Darkone83 confirmed that Updater passed testing on original Xbox hardware. Use [Recovery](Recovery/README.md#repair-the-loader) if Loader fails to start. **Manager's Loader replacement backs up and erases the board.** A firmware-only update has a different effect. See the [operation table](tools/README.md#backups-and-loader-updates).
+- **Replace an installed Loader.** Use [Updater 0.1.0](Updater/README.md#update-loader) from a working dashboard or [Recovery](Recovery/README.md#repair-the-loader) if Loader fails to start. Over USB, [Web Manager → Repair](tools/README.md#web-manager) can target Bank 0 alone. **Replacing Loader through Desktop Manager 1.4 backs up and erases the board.** See the [operation table](tools/README.md#backups-and-loader-updates).
 - **Start the onboard BIOS.** Earlier compatible consoles need a switchable D0 connection to the carrier. Grounding D0 permanently prevents TSOP selection.
 
 ## Project files

@@ -1,6 +1,24 @@
 # EOS Lite tools
 
+## Web Manager
+
+Open [EOS Lite Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge to program an 8 MiB Waveshare ESP32-C6-Zero over USB. For r0.12.1 or a different partition layout, use [Desktop Manager 1.4 for migration](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
+
+**Disconnect the carrier from the Xbox first.** Close other serial tools, connect a USB data cable, choose **Connect USB** and select the board. If it is missing, hold BOOT, tap RESET, release BOOT and try again.
+
+| Action | When to use it |
+| --- | --- |
+| **Backup** | Before changing an existing board, save the complete 8 MiB flash to your computer. Keep it private. [Desktop Manager restores the full dump](#backups-and-loader-updates), including its saved layout. |
+| **Stage board** | Install the bundled C6 firmware, Loader and Recovery on an erased board or a matching layout. New boards start in Loader. Existing boards with that layout keep their BIOS banks and startup settings. |
+| **Repair** | Replace only the selected component. Choose **EOS Lite Loader · Bank 0**, **Recovery application** or **ESP32-C6 firmware and boot files**. The Recovery application is separate from the spare BIOS. |
+
+Before writing, check the versions in the review screen. **Stage board** and **Repair** can replace newer versions. Keep the tab open and USB connected through **Write & verify**. Unplug USB before reconnecting the Xbox.
+
+For your own BIOS images, use [Loader](../Loader/README.md#working-with-banks) or Desktop Manager. The web pages served by [Loader](../Loader/README.md) and [Recovery](../Recovery/README.md#repair-the-loader) run on the Xbox over the local network. The USB Web Manager does not accept BIOS uploads.
+
 ## EOS Lite Manager 1.4
+
+Use this desktop application for local builds, partition migrations, BIOS imports and exports, and full flash restores. The commands and installation warnings below apply to Desktop Manager 1.4.
 
 Use Python 3.9 or newer. From the repository root, run `python tools/eos_lite_manager.py`. This launcher uses the [same Manager](../ESP32%20C6/tools/eos_lite_manager.py) that ships with the standalone firmware source. The desktop launchers live beside it.
 
@@ -50,7 +68,7 @@ Choose **Board → Back up** to save an 8 MiB `full-flash.bin` and individual po
 | Install Recovery mode | Writes the separate rescue region. Leaves the Loader, settings and BIOS banks intact. |
 | [Repair Loader from Recovery](../Recovery/README.md#repair-the-loader) | Rewrites Loader in place, retains user BIOS banks and selects Loader at power-on. |
 | [Replace Loader from the dashboard](../Updater/README.md#update-loader) | Updater 0.1.0 writes the upper 1 MiB of a tagged Loader package to Bank 0. It preserves BIOS banks and Loader settings. Updater passed testing on original Xbox hardware. |
-| Replace an installed Loader with Manager | **Backs up and erases the whole flash.** Reinstalls firmware and Loader. Manager restores a recognized rescue image when the target layout supports it. Reflash your BIOS files, including the spare recovery BIOS, and reconfigure names, colors and Loader settings. |
+| Replace an installed Loader with Desktop Manager | **Backs up and erases the whole flash.** Reinstalls firmware and Loader. Desktop Manager restores a recognized rescue image when the target layout supports it. Reflash your BIOS files, including the spare recovery BIOS, and reconfigure names, colors and Loader settings. |
 | Restore a complete backup | **Erases the board** and writes the saved flash, including the previous partition layout, firmware, Loader and banks. |
 
 If backup fails, Manager stops before erasing during a Loader replacement. To restore a complete backup, use `python tools/eos_lite_manager.py -p COM9 restore full-flash.bin` with the correct path. Keep power connected until completion.

@@ -2,7 +2,9 @@
 
 29 December 2026 · Manager 1.4 · Loader 0.4.0 · Recovery 0.1.0 · Updater 0.1.0
 
-**Upgrading from r0.12.1? Back up the board first.** The new firmware needs the matching partition table. Use a firmware-only update to keep your banks. Replacing an existing Loader through Manager erases the whole flash after taking a backup.
+**Installing RC1?** See the [RC1 release notes](EOS-Lite-RC1-Release-Notes.md) for the bundled components. [Web Manager](https://darkone83.dev/EOSLite/) stages erased boards and matching EOS Lite layouts. It can also [repair a single component or save a backup](../tools/README.md#web-manager).
+
+**Upgrading from r0.12.1? Back up the board first.** Use Desktop Manager 1.4 for this migration. The firmware-only update installs the matching partition table and keeps your banks. Replacing an existing Loader through Desktop Manager erases the whole flash after taking a backup.
 
 ## Changes since r0.12.1
 
@@ -13,9 +15,9 @@
 
 ## Upgrade from r0.12.1
 
-1. Disconnect the carrier from the Xbox before attaching USB. In [Manager 1.4](../tools/README.md#backups-and-loader-updates), choose **Board → Back up**. Keep the full 8 MiB dump and individual BIOS exports. Save any old LPC traces you need before using banks 5–12.
+1. Disconnect the carrier from the Xbox before attaching USB. In [Desktop Manager 1.4](../tools/README.md#backups-and-loader-updates), choose **Board → Back up**. Keep the full 8 MiB dump and individual BIOS exports. Save any old LPC traces you need before using banks 5–12.
 2. Install the [firmware build](../ESP32%20C6/README.md#install-a-local-build-with-manager) using the firmware-only option. Include the matching bootloader and [partition table](../ESP32%20C6/partitions.csv). Check that the existing banks are visible before writing anything else.
-3. Install the packed Recovery application through **Board → Recovery mode**. Dragging a 2 MiB file onto Manager selects Loader installation. **Add BIOS → recovery** writes the spare BIOS instead.
+3. Install the packed Recovery application through **Board → Recovery mode**. Dragging a 2 MiB file onto Desktop Manager selects Loader installation. **Add BIOS → recovery** writes the spare BIOS instead.
 4. Disconnect USB before reconnecting the carrier to the console. If you already use Loader, start Updater from a working dashboard and [install the tagged Loader 0.4.0 package](../Updater/README.md#update-loader). If Loader cannot start, [repair it from Recovery](../Recovery/README.md#repair-the-loader).
 5. Check the bank list and power-on selection, then confirm a cold boot. For a fresh board, follow [Getting started](../README.md#getting-started).
 

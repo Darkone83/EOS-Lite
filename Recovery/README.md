@@ -1,8 +1,10 @@
 # EOS Lite Recovery 0.1.0
 
-Recovery lets you reinstall the Loader or start a replacement BIOS when Bank 0 fails. Install this application separately using **firmware r0.14.3 and Manager 1.4**. Darkone83 confirmed that r0.14.3 works as expected on original Xbox hardware. See the [hardware results and bridge procedure](../docs/README.md#validation).
+Recovery lets you reinstall Loader or start a replacement BIOS when Bank 0 fails. Darkone83 confirmed that r0.14.3 works as expected on original Xbox hardware. See the [hardware results and bridge procedure](../docs/README.md#validation).
 
-| Manager target | Purpose |
+**Web Manager includes Recovery in Stage board.** If you staged [RC1](../docs/EOS-Lite-RC1-Release-Notes.md), the application is already installed. To replace only that image over USB, use [Web Manager → Repair → Recovery application](../tools/README.md#web-manager). For a local build, choose the correct target in Desktop Manager 1.4 below.
+
+| Desktop Manager target | Purpose |
 | --- | --- |
 | **Board → Recovery mode** | Installs the packed Recovery application in the 1 MiB `rescue` partition at `0x700000`. Only USB can replace this image. |
 | **Add BIOS → recovery** | Stores a spare BIOS in the writable 1 MiB bank at `0x400000`. This bank does not install the repair application. |
@@ -20,7 +22,7 @@ python tools/eos_pack.py verify EOS-Lite-Recovery-0.1.0.bin
 python tools/eos_lite_manager.py -p COM9 recovery-mode EOS-Lite-Recovery-0.1.0.bin
 ```
 
-**Do not drop this file onto the Manager window or choose Install Loader.** Manager 1.4 routes a dropped 2 MiB image to Loader installation. Disconnect USB before reconnecting the carrier to the Xbox.
+**Do not drop this file onto the Desktop Manager window or choose Install Loader.** Desktop Manager 1.4 routes a dropped 2 MiB image to Loader installation. Disconnect USB before reconnecting the carrier to the Xbox.
 
 ## Enter Recovery
 
@@ -32,7 +34,7 @@ python tools/eos_lite_manager.py -p COM9 recovery-mode EOS-Lite-Recovery-0.1.0.b
 
 ## Repair the Loader
 
-1. On a trusted LAN, open the address shown on the Xbox. Select the packed **Loader** image on the web page. The upload stays in RAM, so this path works without a hard drive.
+1. On a trusted LAN, open the address shown on the Xbox. This is the Xbox's own Recovery page. Select the packed **Loader** image there. The upload stays in RAM, so this path works without a hard drive.
 2. Alternatively, choose **Install EOS Lite or a BIOS** and open the packed Loader from the Xbox hard drive. FTP can copy a file to the drive first. Both FTP username and password are `xbox`.
 3. Confirm the target. Recovery writes the Loader region, writes its header page last, checks the complete region by CRC and selects Loader for power-on. Leave the console powered until the operation finishes.
 4. Choose **Restart**. Confirm Loader starts and the existing banks are listed. If an update was interrupted, re-enter Recovery and repeat the installation with a known-good image.

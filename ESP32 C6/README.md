@@ -2,7 +2,9 @@
 
 **Darkone83** · Waveshare ESP32-C6-Zero · 8 MiB · ESP-IDF 5.5.5
 
-This firmware serves Xbox boot images on the LPC bus. It implements Xenium LED and bank ports `0xEE` and `0xEF`, EOS command ports `0xEC` and `0xED`, and a polled Super I/O serial port. [Build and flash](#build-and-flash) first, then install the desired images with [Manager 1.4](../tools/README.md).
+This firmware serves Xbox boot images on the LPC bus. It implements Xenium LED and bank ports `0xEE` and `0xEF`, EOS command ports `0xEC` and `0xED`, and a polled Super I/O serial port.
+
+For the [RC1 bundle](../docs/EOS-Lite-RC1-Release-Notes.md), use [Web Manager](../tools/README.md#web-manager) on an erased board or a matching layout. For local builds, [build and flash](#build-and-flash) first, then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14). For r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
 
 **r0.14.3 adds a normally open [Recovery bridge](../PCB/README.md#recovery-bridge) on GPIO22.** Darkone83 confirmed that this firmware works as expected on original Xbox hardware. Skip r0.14.2, which assigned the bridge to GPIO17 (serial RX). The bank layout is unchanged from r0.14.1.
 
@@ -63,11 +65,11 @@ After a failed start sequence, use **Restart** inside Recovery to return to a no
 
 ### Install the loader
 
-Use the [Loader guide](../Loader/README.md) to build and pack the correct 2 MiB image for your template. First installation writes its upper 1 MiB and selects Loader. To replace Loader without clearing the user banks, install it from [Recovery](../Recovery/README.md#repair-the-loader). Manager's replacement process backs up and erases the entire board.
+Use the [Loader guide](../Loader/README.md) to build and pack the correct 2 MiB image for your template. First installation writes its upper 1 MiB and selects Loader. To replace Loader without clearing the user banks, install it from [Recovery](../Recovery/README.md#repair-the-loader). Desktop Manager's Loader replacement process backs up and erases the entire board.
 
 ### Manage banks from a PC
 
-Use the [Manager commands and backup guide](../tools/README.md). Always disconnect the carrier from the Xbox before USB programming. Select **Board → Recovery mode** to install the repair application. A dropped 2 MiB file is treated as a Loader.
+Use the [Desktop Manager commands and backup guide](../tools/README.md#usb-programming). Always disconnect the carrier from the Xbox before USB programming. Select **Board → Recovery mode** to install a locally packed Recovery application. Desktop Manager treats a dropped 2 MiB file as Loader.
 
 A firmware-only update writes the bootloader, partition table and application. Include the new [partition table](partitions.csv) for the `more`, `trace` and `rescue` regions. Back up the previous flash before migrating. Use Manager 1.4 with this layout.
 

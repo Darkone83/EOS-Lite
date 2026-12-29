@@ -12,7 +12,8 @@ EOS Lite is a compact ESP32-C6 modchip for the original Xbox. The current design
 | --- | --- |
 | Carrier V1.1 | Waveshare ESP32-C6-Zero, 8 MiB. RN1 provides four 22 Ω LAD resistors. The updated V1.1 layout adds two Recovery pads between GPIO22 and ground. GPIO20 stays reserved for SERIRQ. Leave R1 unpopulated. |
 | C6 r0.14.3 | A closed bridge selects an installed Recovery image at cold start. Restart can try the configured Loader or BIOS once. The bank layout and LPC service instructions are unchanged from r0.14.1. |
-| Manager 1.4 | USB firmware installation, Loader and Recovery installation, bank selection and LED controls, complete backups and individual BIOS exports. |
+| [Web Manager](../tools/README.md#web-manager) | The [RC1 bundle](EOS-Lite-RC1-Release-Notes.md) installs over USB on erased boards or matching layouts. Repair targets one component. Backup saves the full flash locally. |
+| [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14) | Local firmware and application installs, layout migration, bank selection, LED controls, full backups and restores, and individual BIOS exports. |
 | Loader 0.4.0 | Implementation complete. Supports twelve slots in the console and web interfaces. |
 | Recovery 0.1.0 | Darkone83 confirmed automatic entry on Xbox hardware after Bank 0 failure. The repair application can replace Loader in place or install a fallback BIOS in banks 1–4. |
 | Updater 0.1.0 | **Passed testing on original Xbox hardware.** Runs from a dashboard to update Loader, manage BIOS banks and save backups to the Xbox hard drive. |
@@ -41,7 +42,7 @@ Separate simulated tests showed that a failed bank-table read could lead to a wr
 
 ## Scope
 
-HDD-based themes, drive utilities, RTC settings and bank management remain part of Loader. X-HD, XbDiag Lite, SD storage, EOS scripting and 3D themes stay outside the Lite build. The web interfaces run on the Xbox. C6 Wi-Fi management and SERIRQ experiments are separate future decisions.
+HDD-based themes, drive utilities, RTC settings and bank management remain part of Loader. X-HD, XbDiag Lite, SD storage, EOS scripting and 3D themes stay outside the Lite build. Web Manager connects a desktop browser to the C6 over USB. Loader and Recovery serve their own pages from the Xbox over the local network. C6 Wi-Fi management and SERIRQ experiments are separate future decisions.
 
 ## Further reading
 
