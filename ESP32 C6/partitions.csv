@@ -1,0 +1,7 @@
+# ESP32-C6-Zero 8 MiB. Leave the gaps unallocated.
+nvs,data,nvs,0x9000,24K,
+phy_init,data,phy,0xf000,4K,
+factory,app,factory,0x10000,1536K,
+bank_meta,data,0x40,0x190000,64K,
+bank0,data,0x41,0x200000,2M,
+stage,data,0x42,0x400000,2M,

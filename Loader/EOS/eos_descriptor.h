@@ -1,0 +1,64 @@
+// eos_descriptor.h -- the EOS Lite bank table.
+//
+// The board keeps one 256-byte table with everything about the banks: slots,
+// sizes, LED colors, names, and the power-on choice. EOS Lite Manager on a PC
+// writes the same table, so both always agree. The first 64 bytes are the EOS
+// descriptor, version 1. The board checks a new table, adds its checksum, and
+// keeps the previous copy until the new one is safely stored.
+//
+// Banks 1 to 4 are slots 0 to 3 of a shared 1 MiB. A 512 KiB BIOS starts at slot
+// 0 or 2 and a 1 MiB BIOS takes all four. Recovery is separate and holds up to
+// 1 MiB.
+#pragma once
+
+#define EOS_DESC_SLOTS      4
+#define EOS_BANK_TABLE      0x0F    // flash area that holds the table
+#define EOS_EF_RECOVERY     0x0D    // 0xEF value for recovery
+
+// Slot states
+#define EOS_SLOT_FREE     0
+#define EOS_SLOT_NATIVE   1         // 256 KiB
+#define EOS_SLOT_ANCHOR   2         // first slot of a larger BIOS
+#define EOS_SLOT_SHADOW   3         // used by the anchor before it
+
+#define EOS_SZC_256K   0
+#define EOS_SZC_512K   1
+#define EOS_SZC_1MB    2
+
+#define EOS_NAME_CHARS 16
+
+typedef struct {
+    unsigned char state;
+    unsigned char sizeCode;
+    unsigned int  physBase;         // offset in the shared 1 MiB
+} EosSlot;
+
+typedef struct {
+    int          valid;             // 1 = read from the board
+    EosSlot      slot[EOS_DESC_SLOTS];
+    // Index 4 is recovery. 0x00RRGGBB, 0 = off, 0xFFFFFF = never set.
+    unsigned int color[EOS_DESC_SLOTS + 1];
+    char         name[EOS_DESC_SLOTS + 1][EOS_NAME_CHARS + 1];
+    int          recUsed, recSize;
+    int          brightness;        // 0 to 255
+    int          autoEf;            // 0xEF value to start after the countdown, 0 = none
+} EosLayout;
+
+int  Desc_Load(EosLayout* out);         // 1 = the board has a valid table
+int  Desc_Save(const EosLayout* lay);   // EOS_FLASH_*
+void Desc_InitEmpty(EosLayout* lay);
+
+int  Desc_SlotsFor(int sizeCode);       // 1, 2, or 4
+int  Desc_FreeSlots(const EosLayout* lay);
+
+// ---- bank LED ---------------------------------------------------------------
+#define EOS_LED_PALETTE_N  12
+extern const unsigned int Eos_LedPalette[EOS_LED_PALETTE_N];   // [0] = off
+extern const char* const  Eos_LedPaletteName[EOS_LED_PALETTE_N];
+
+// idx is a bank table index. Recovery has a color too.
+int          Desc_ColorSlot(int idx);   // 0 to 4, or -1
+unsigned int Desc_GetColor(int idx);
+int          Desc_SetColor(int idx, unsigned int rgb);
+int          Desc_GetBrightness(void);
+int          Desc_SetBrightness(int level);

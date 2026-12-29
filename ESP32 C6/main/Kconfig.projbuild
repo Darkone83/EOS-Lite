@@ -1,0 +1,9 @@
+menu "EOS Lite CSR bus"
+config EOS_LAUNCH_EARLY
+    int "Launch replies this many CPU cycles early (4 = choose from saved traces)"
+    range 0 4
+    default 4
+    help
+        Each cycle is 6.25 ns. Use 4 to start with the setting that served
+        the most reads in saved traces, and to try the next one after a reset.
+endmenu

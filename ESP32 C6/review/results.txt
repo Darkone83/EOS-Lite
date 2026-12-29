@@ -1,0 +1,129 @@
+sampling path spacing ok 388
+steady, tCO 2 ns               {'good': 1500} max WAIT 30 
+steady, tCO 5 ns               {'good': 1500} max WAIT 30 
+steady, tCO 8 ns               {'good': 1500} max WAIT 30 
+steady, tCO 11 ns              {'good': 1500} max WAIT 30 
+20000 consecutive offsets      {'good': 20000} max WAIT 23 
+after pauses, tCO 2 ns         {'good': 1500} max WAIT 30 
+after pauses, tCO 5 ns         {'good': 1500} max WAIT 30 
+after pauses, tCO 11 ns        {'good': 1496, 'XYCLOPS_ANSWERED': 3, 'no_sync': 3, 'WRONG_BYTE': 1} max WAIT 30 <-- losses
+writes and I/O, then reads     {'other_ok': 500, 'good': 500} max WAIT 30 
+  logged cycles ok
+gaps of 2 and 7, then a jump   {'good': 87} max WAIT 21 
+  logged gaps ok
+output delay 0.0 ns            {'good': 500} max WAIT 30 
+output delay 2.5 ns            {'good': 500} max WAIT 30 
+output delay 5.0 ns            {'good': 500} max WAIT 30 
+output delay 10.0 ns           {'good': 500} max WAIT 30 
+input delay 10.0 ns            {'good': 500} max WAIT 30 
+input delay 12.5 ns            {'good': 500} max WAIT 30 
+input delay 15.0 ns            {'good': 500} max WAIT 30 
+input delay 20.0 ns            {'good': 500} max WAIT 30 
+setting 0, pads 0 ns           {'good': 400} max WAIT 30 
+setting 0, pads 5 ns           {'good': 400} max WAIT 30 
+setting 0, pads 10 ns          {'good': 400} max WAIT 30 
+setting 1, pads 5 ns           {'good': 400} max WAIT 27 
+setting 1, pads 10 ns          {'good': 400} max WAIT 27 
+setting 1, pads 15 ns          {'good': 400} max WAIT 27 
+setting 2, pads 10 ns          {'good': 400} max WAIT 31 
+setting 2, pads 15 ns          {'good': 400} max WAIT 31 
+setting 2, pads 20 ns          {'good': 400} max WAIT 31 
+setting 2, pads 25 ns          {'good': 400} max WAIT 31 
+setting 3, pads 20 ns          {'good': 400} max WAIT 31 
+setting 3, pads 25 ns          {'good': 400} max WAIT 31 
+setting 3, pads 30 ns          {'good': 400} max WAIT 31 
+registers and banks, tCO 2 ns      {'good': 1377, 'other_ok': 123} max WAIT 30 
+registers and banks, tCO 5 ns      {'good': 1388, 'other_ok': 112} max WAIT 30 
+registers and banks, tCO 8 ns      {'good': 1410, 'other_ok': 90} max WAIT 30 
+registers and banks, tCO 11 ns     {'good': 1387, 'other_ok': 113} max WAIT 30 
+same, back to back, tCO 2 ns       {'good': 1392, 'other_ok': 108} max WAIT 30 
+same, back to back, tCO 11 ns      {'good': 1396, 'other_ok': 104} max WAIT 30 
+read after port 0x80, tCO 2 ns     {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x2d, tCO 2 ns     {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x4e, tCO 2 ns     {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x12e, tCO 2 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x2f8, tCO 2 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x3f7, tCO 2 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x400, tCO 2 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0xcfe, tCO 2 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x80, tCO 11 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x2d, tCO 11 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x4e, tCO 11 ns    {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x12e, tCO 11 ns   {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x2f8, tCO 11 ns   {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x3f7, tCO 11 ns   {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0x400, tCO 11 ns   {'other_ok': 120, 'good': 120} max WAIT 30 
+read after port 0xcfe, tCO 11 ns   {'other_ok': 120, 'good': 120} max WAIT 30 
+same, flash miss 1200 ns           {'good': 1416, 'other_ok': 84} max WAIT 70 
+same, flash miss 2100 ns           {'good': 1370, 'other_ok': 130} max WAIT 100 
+registers, setting 0, pads 0 ns    {'good': 466, 'other_ok': 34} max WAIT 30 
+registers, setting 0, pads 10 ns   {'good': 459, 'other_ok': 41} max WAIT 30 
+registers, setting 1, pads 5 ns    {'good': 462, 'other_ok': 38} max WAIT 27 
+registers, setting 1, pads 15 ns   {'good': 472, 'other_ok': 28} max WAIT 27 
+registers, setting 2, pads 10 ns   {'good': 449, 'other_ok': 51} max WAIT 31 
+registers, setting 2, pads 25 ns   {'good': 474, 'other_ok': 26} max WAIT 31 
+registers, setting 3, pads 20 ns   {'good': 458, 'other_ok': 42} max WAIT 31 
+registers, setting 3, pads 30 ns   {'good': 457, 'other_ok': 43} max WAIT 31 
+page out and back, gap 0           {'good': 526} max WAIT 28 
+page out and back, gap 1           {'good': 526} max WAIT 28 
+  registers and buffer ok
+page out and back, gap 3           {'good': 526} max WAIT 28 
+  registers and buffer ok
+page out and back, gap 20          {'good': 526} max WAIT 28 
+  registers and buffer ok
+chunks at any position             {'good': 222} max WAIT 28 
+  registers and buffer ok
+start, register 5, setting 0 {'good': 2} returned 0x40000000 after 3.0 us 
+start, register 13, setting 0 {'good': 2} returned 0x40000000 after 3.0 us 
+start, register 5, setting 1 {'good': 2} returned 0x40000000 after 3.0 us 
+start, register 13, setting 1 {'good': 2} returned 0x40000000 after 3.0 us 
+start, register 5, setting 2 {'good': 2} returned 0x40000000 after 3.3 us 
+start, register 13, setting 2 {'good': 2} returned 0x40000000 after 3.3 us 
+start, register 5, setting 3 {'good': 2} returned 0x40000000 after 3.2 us 
+start, register 13, setting 3 {'good': 2} returned 0x40000000 after 3.2 us 
+1.6, setting 0, pads 0 ns      {'good': 1500} max WAIT 30 
+  LFRAME# first low in cell {2: 1294, 3: 206}
+1.6, setting 0, pads 10 ns     {'good': 1500} max WAIT 30 
+  LFRAME# first low in cell {3: 1500}
+1.6, setting 1, pads 5 ns      {'good': 1500} max WAIT 27 
+  LFRAME# first low in cell {2: 416, 3: 1084}
+1.6, setting 1, pads 15 ns     {'good': 1500} max WAIT 27 
+  LFRAME# first low in cell {3: 1500}
+1.6, setting 2, pads 10 ns     {'good': 1500} max WAIT 31 
+  LFRAME# first low in cell {3: 1500}
+1.6, setting 2, pads 25 ns     {'good': 1500} max WAIT 31 
+  LFRAME# first low in cell {3: 1500}
+1.6, setting 3, pads 20 ns     {'good': 1500} max WAIT 31 
+  LFRAME# first low in cell {3: 1500}
+1.6, setting 3, pads 30 ns     {'good': 1500} max WAIT 31 
+  LFRAME# first low in cell {3: 1196, 4: 304}
+BIOS and bank reads, pads 0 ns: first WAIT late by 0
+BIOS and bank reads, pads 25 ns: first WAIT late by 1
+serial and reads, tCO 2 ns, port open    {'good': 1557} first WAIT late by 2 max WAIT 52 
+serial and reads, tCO 5 ns, port open    {'good': 1580} first WAIT late by 2 max WAIT 54 
+serial and reads, tCO 8 ns, port open    {'good': 1564} first WAIT late by 2 max WAIT 56 
+serial and reads, tCO 11 ns, port open   {'good': 1570} first WAIT late by 2 max WAIT 59 
+serial and reads, tCO 2 ns, port closed  {'good': 1556} first WAIT late by 2 max WAIT 30 
+serial and reads, tCO 5 ns, port closed  {'good': 1544} first WAIT late by 2 max WAIT 30 
+serial and reads, tCO 8 ns, port closed  {'good': 1552} first WAIT late by 2 max WAIT 30 
+serial and reads, tCO 11 ns, port closed {'good': 1553} first WAIT late by 2 max WAIT 30 
+serial, setting 0, pads 0 ns             {'good': 653} first WAIT late by 2 max WAIT 53 
+serial, setting 0, pads 10 ns            {'good': 629} first WAIT late by 3 max WAIT 52 
+serial, setting 1, pads 5 ns             {'good': 639} first WAIT late by 2 max WAIT 61 
+serial, setting 1, pads 15 ns            {'good': 634} first WAIT late by 3 max WAIT 49 
+serial, setting 2, pads 10 ns            {'good': 654} first WAIT late by 3 max WAIT 52 
+serial, setting 2, pads 25 ns            {'good': 661} first WAIT late by 3 max WAIT 49 
+serial, setting 3, pads 20 ns            {'good': 648} first WAIT late by 3 max WAIT 56 
+serial, setting 3, pads 30 ns            {'good': 645} first WAIT late by 3 max WAIT 46 
+burst of 240 bytes without polling       {'good': 240} first WAIT late by 0 max WAIT 72 
+3000 bytes, status read before each      {'good': 6000} first WAIT late by 1 max WAIT 60 
+200 bytes from the PC                    {'good': 400} first WAIT late by 1 max WAIT 31 
+  received ok
+PC stops reading                         {'good': 20400} first WAIT late by 1 max WAIT 53 
+  waits ok
+cable pulled                             {'good': 20400} first WAIT late by 1 max WAIT 47 
+  lets go ok
+baud rate setup sends one byte, as ModXo {'good': 4} first WAIT late by 0 max WAIT 34 
+0xAA empties the buffers                 {'good': 152} first WAIT late by 1 max WAIT 117 
+  empty ok left 0
+PASS

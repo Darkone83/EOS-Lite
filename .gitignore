@@ -1,0 +1,36 @@
+# ESP-IDF build products and machine-specific settings
+/ESP32 C6/build*/
+/ESP32 C6/sdkconfig
+/ESP32 C6/sdkconfig.old
+/ESP32 C6/sdkconfig.local
+/ESP32 C6/managed_components/
+__pycache__/
+*.py[cod]
+*.elf
+*.map
+*.obj
+*.o
+*.log
+.env
+.venv/
+.DS_Store
+Thumbs.db
+
+# Visual Studio and RXDK output
+.vs/
+*.vcxproj.user
+*.suo
+*.pdb
+/Loader/EOS/Debug/
+/Loader/EOS/Release/
+/Loader/EOS/x64/
+*.iso
+*.xbe
+
+# Local Xbox images, templates and backups
+*.rom
+*.bin
+prebuilt/
+/EOS Lite Backups/
+*.zip
+!/PCB/**/*.zip
