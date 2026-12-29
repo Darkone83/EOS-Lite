@@ -4,28 +4,36 @@
 #include "trace.h"
 #include "transport.h"
 
-// The stage partition is unused by this firmware. Only blank entries in its
-// last 64 KiB are written, so nothing is ever erased or overwritten.
-enum { AREA=0x1f0000, ENTRY=512, ENTRIES=128 };
+// Only blank entries are written, so nothing is ever erased or overwritten.
+enum { ENTRY=512, ENTRIES=128 };
 trace_t trace;
 
-static const esp_partition_t *area(void)
+// r0.12.1 and earlier kept traces at the end of the stage partition, 0x5F0000.
+// They are still read, because they show which reply timing works.
+static bool area(bool old,const esp_partition_t **p,uint32_t *at)
 {
-    return esp_partition_find_first(ESP_PARTITION_TYPE_DATA,0x42,"stage");
+    const esp_partition_t *t=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,0x43,"trace");
+    const esp_partition_t *more=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,0x44,"more");
+    const esp_partition_t *stage=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,0x42,"stage");
+    const bool split=t && more;
+    *p=!old && split ? t : split ? more : stage;
+    *at=!old && split ? 0 : split ? 0xf0000 : 0x1f0000;
+    return *p && (*p)->size>=*at+ENTRY*ENTRIES && (split || !old);
 }
 bool trace_save(void)
 {
-    const esp_partition_t *p=area();
-    if(!p || p->size<AREA+ENTRY*ENTRIES) return false;
+    const esp_partition_t *p;
+    uint32_t at;
+    if(!area(false,&p,&at)) return false;
     static uint32_t entry[ENTRY/4];
     for(unsigned i=0;i<ENTRIES;i++){
-        if(esp_partition_read(p,AREA+i*ENTRY,entry,ENTRY)!=ESP_OK) return false;
+        if(esp_partition_read(p,at+i*ENTRY,entry,ENTRY)!=ESP_OK) return false;
         bool blank=true;
         for(unsigned k=0;k<ENTRY/4;k++) if(entry[k]!=UINT32_MAX) blank=false;
         if(!blank) continue;
         trace.magic=TRACE_MAGIC;
         trace.bytes=sizeof trace;
-        return esp_partition_write(p,AREA+i*ENTRY,&trace,sizeof trace)==ESP_OK;
+        return esp_partition_write(p,at+i*ENTRY,&trace,sizeof trace)==ESP_OK;
     }
     return false;
 }
@@ -60,10 +68,11 @@ static void show(const char *title,const trace_t *t)
         printf(" %lu:%lu",(unsigned long)t->attempt[k].early,(unsigned long)t->attempt[k].served);
     printf("\n");
     if(t->bytes>offsetof(trace_t,bank) || t==&trace)
-        printf("  bank=%lu EF=%02lx EE=%02lx LFRAME#=%s\n",(unsigned long)(t->bank&255),
+        printf("  bank=%lu EF=%02lx EE=%02lx LFRAME#=%s%s\n",(unsigned long)(t->bank&255),
                (unsigned long)(t->bank>>8&255),(unsigned long)(t->bank>>16&255),
-               t->bank>>24&1 ? "connected" : "never high");
+               t->bank>>24&1 ? "connected" : "never high",t->bank>>25&1 ? " recovery mode" : "");
     if(t->bytes>offsetof(trace_t,reset_ms) || t==&trace) printf("  last reset %lu ms\n",(unsigned long)t->reset_ms);
+    if(t->bytes>offsetof(trace_t,release_cycles) || t==&trace) printf("  release to scan %lu cycles\n",(unsigned long)t->release_cycles);
     STOP_IF_ON();
     for(unsigned i=0;i<e->events && i<14;i++)
         printf("  event type %x port %02x%02x data %02x at reply %lu\n",e->event[i].type,e->event[i].port[1],
@@ -79,9 +88,13 @@ static void show(const char *title,const trace_t *t)
 void trace_scores(score_t score[4])
 {
     static trace_t t;
-    const esp_partition_t *p=area();
-    for(unsigned i=0;p && i<ENTRIES;i++){
-        if(esp_partition_read(p,AREA+i*ENTRY,&t,sizeof t)!=ESP_OK || t.magic==UINT32_MAX) break;
+    for(unsigned old=0;old<2;old++){
+    const esp_partition_t *p;
+    uint32_t at;
+    if((old && (score[0].attempts+score[1].attempts+score[2].attempts+score[3].attempts)) ||
+       !area(old,&p,&at)) continue;
+    for(unsigned i=0;i<ENTRIES;i++){
+        if(esp_partition_read(p,at+i*ENTRY,&t,sizeof t)!=ESP_OK || t.magic==UINT32_MAX) break;
         if(t.magic==TRACE_MAGIC_071 && t.capture_at==0xffffff && t.early<4){
             // One total covers every reset in that power-on.
             score[t.early].served+=t.served;
@@ -93,16 +106,18 @@ void trace_scores(score_t score[4])
             }
         }
     }
+    }
 }
 void trace_print(void)
 {
     show("current power-on",&trace);
-    const esp_partition_t *p=area();
-    if(!p) return;
+    const esp_partition_t *p;
+    uint32_t at;
+    if(!area(false,&p,&at)) return;
     static trace_t old;
     for(unsigned i=0;i<ENTRIES;i++){
         STOP_IF_ON();
-        if(esp_partition_read(p,AREA+i*ENTRY,&old,sizeof old)!=ESP_OK) return;
+        if(esp_partition_read(p,at+i*ENTRY,&old,sizeof old)!=ESP_OK) return;
         if(old.magic==UINT32_MAX) break;
         if(old.magic!=TRACE_MAGIC && old.magic!=TRACE_MAGIC_071) continue;
         char title[24];

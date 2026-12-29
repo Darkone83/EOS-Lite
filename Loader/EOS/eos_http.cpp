@@ -253,7 +253,7 @@ static const char* k_page =
 "function btn(label,cls,fn){let e=document.createElement('button');e.textContent=label;if(cls)e.className=cls;e.addEventListener('click',fn);return e;}\n"
 "function card(b){\n"
 " let c=document.createElement('div');c.className='card';\n"
-" let h=document.createElement('h2');h.textContent=b.name;c.appendChild(h);\n"
+" let h=document.createElement('h2');h.textContent=(b.num&&b.occ?b.num+'. ':'')+b.name;c.appendChild(h);\n"
 " let bd=document.createElement('span');\n"
 " let shadow=(b.slot===3);\n"
 " if(b.boot){bd.className='badge boot';bd.textContent='BOOT';}\n"
@@ -279,7 +279,7 @@ static const char* k_page =
 " if(j.error)msg(j.error);\n"
 " let g=document.getElementById('grid');g.innerHTML='';\n"
 " let hdr=document.getElementById('budget');\n"
-" if(hdr)hdr.textContent='User banks: '+(j.freeSlots!==undefined?j.freeSlots:4)+' of 4 free  (1MB budget)';\n"
+" if(hdr)hdr.textContent=j.freeSlots+' of '+j.slots+' banks free (256 KB each)';\n"
 " for(const b of j.banks)g.appendChild(card(b));\n"
 "}\n"
 "let fi=document.createElement('input');fi.type='file';fi.accept='.bin';let fb=-1;\n"
@@ -355,7 +355,7 @@ static const char* k_page =
 " info.appendChild(kv('Video',s.video||'?'));\n"
 " info.appendChild(kv('Region',(s.region||'?')+(s.dvd?'  /  '+s.dvd:'')));\n"
 " info.appendChild(kv('Language',s.lang||'?'));\n"
-" info.appendChild(kv('Banks used',(s.usedBanks!==undefined?s.usedBanks:'?')+' / 4'));\n"
+" info.appendChild(kv('Banks used',(s.usedBanks!==undefined?s.usedBanks:'?')+' / '+(s.slots||'?')));\n"
 " info.appendChild(kv('Free slots',s.freeSlots!==undefined?s.freeSlots:'?'));\n"
 " info.appendChild(kv('Board firmware',s.board||'?'));\n"
 " c.appendChild(info);\n"
@@ -512,6 +512,8 @@ static int buildBanks(char* o)
 
     p += appS(o + p, "{\"freeSlots\":");
     p += appI(o + p, Desc_FreeSlots(&lay));
+    p += appS(o + p, ",\"slots\":");
+    p += appI(o + p, Desc_Slots());
     p += appS(o + p, ",\"banks\":[");
     for (i = 0; i < n; ++i) {
         if (i) o[p++] = ',';
@@ -521,6 +523,7 @@ static int buildBanks(char* o)
         p += appS(o + p, ",\"occ\":");  p += appI(o + p, Bank_Occupied(i));
         p += appS(o + p, ",\"size\":"); p += appI(o + p, Bank_SizeCode(i));
         p += appS(o + p, ",\"boot\":"); p += appI(o + p, Bank_IsBoot(i));
+        p += appS(o + p, ",\"num\":"); p += appI(o + p, Bank_IsBoot(i) || Bank_IsRecovery(i) ? 0 : i);
         p += appS(o + p, ",\"slot\":");
         {
             slot = Desc_ColorSlot(i);
@@ -564,7 +567,7 @@ static int buildSysInfo(char* o)
     if (ee.macValid) Eeprom_MacStr(&ee, macbuf); else { macbuf[0] = '?'; macbuf[1] = 0; }
 
     Desc_Load(&lay);
-    for (i = 0; i < EOS_DESC_SLOTS; ++i)
+    for (i = 0; i < Desc_Slots(); ++i)
         if (lay.slot[i].state != EOS_SLOT_FREE) ++occ;
 
     p += appS(o + p, "{\"loader\":\"");
@@ -597,6 +600,8 @@ static int buildSysInfo(char* o)
     // loader/bank state
     p += appS(o + p, "\",\"usedBanks\":");
     p += appI(o + p, occ);
+    p += appS(o + p, ",\"slots\":");
+    p += appI(o + p, Desc_Slots());
     p += appS(o + p, ",\"freeSlots\":");
     p += appI(o + p, Desc_FreeSlots(&lay));
     p += appS(o + p, ",\"board\":\"");
@@ -1102,7 +1107,7 @@ static void process(void)
                 rc <= EOS_BANK_ERR_LOCKED ? "400 Bad Request" : "500 Error", Bank_Error(rc));
             return;
         }
-        if (Bank_Ef(at) == EOS_EF_RECOVERY) p = appS(done, "Flashed to recovery");
+        if (Bank_IsRecovery(at)) p = appS(done, "Flashed to recovery");
         else { p = appS(done, "Flashed to bank "); p += appI(done + p, at); }
         p += appS(done + p, ". ");
         p += appI(done + p, s_clen / 1024);
@@ -1347,14 +1352,11 @@ void Http_Poll(void)
             // Match the local launch-menu LED handoff and mirror the same
             // bank color into XBOX-RGB's temporary EOS effect.
             {
-                unsigned char ef = Bank_Ef(bank);
                 unsigned int rgb;
-                int eventBank;
                 rgb = Desc_GetColor(bank);
                 if (rgb == 0xFFFFFFu) rgb = 0xFEFEFEu;
-                eventBank = ef == EOS_EF_RECOVERY ? 5 : (int)(ef - 0x2);
                 Led_Show(EOS_LED_SOLID, rgb);
-                if (XboxRgb_BankEvent(eventBank, rgb, 7000UL)) Sleep(15);
+                if (XboxRgb_BankEvent(Bank_EventId(bank), rgb, 7000UL)) Sleep(15);
                 Lcd_HandOff(Bank_Name(bank));
             }
 

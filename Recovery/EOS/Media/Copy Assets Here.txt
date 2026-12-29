@@ -1,0 +1,1 @@
+Put files here that the XBE needs next to it. EOS Lite Loader needs none.

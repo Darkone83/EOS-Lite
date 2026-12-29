@@ -8,13 +8,17 @@
 //
 // Areas, by bank number:
 //   0x3-0x6  banks 1 to 4 (four 256 KiB slots that share 1 MiB)
-//   0xD      recovery (1 MiB of its own)
+//   0xD      recovery bank (1 MiB of its own)
+//   16-23    banks 5 to 12 (eight 256 KiB slots that share 2 MiB)
 //   0xC      loader settings
 //   0xF      bank table
 //   0x1,0x2  the loader itself, read only
 //
 // RXDK / MSVC2003 / C89: declarations before statements, no CRT.
 #pragma once
+
+// First number for banks 5 to 12. The board's table uses the same numbers.
+#define EOS_AREA_MORE       16
 
 #define EOS_FLASH_OK        0
 #define EOS_FLASH_REFUSED  -1   // not allowed, or no EOS Lite firmware
@@ -57,7 +61,10 @@ int Flash_Prepare(int bankEf);
 // CRC-32 of a bank, from flash or (served = 1) as the Xbox gets it. Needs r0.11.2.
 int Flash_BankCrc(int bankEf, int served, unsigned int* crc);
 int Flash_CanCrc(void);
-// Select a bank for the next warm reset. Returns 1 if the board accepted it.
+// 1 if the firmware knows banks 5 to 12 (r0.14.0 or later).
+int Flash_CanMore(void);
+// Select a bank for the next warm reset. Returns 1 if the board accepted it. For
+// banks 5 to 12, call Flash_Prepare first, because that chooses which one.
 int Flash_Select(int bankEf);
 
 // 1 if the firmware can hand over to the onboard BIOS (r0.10.0 or later).

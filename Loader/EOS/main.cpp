@@ -60,12 +60,11 @@ static ULONG    s_autoEjectBase = 0;
 static DWORD    s_autoEjectNext = 0;
 static EosLayout s_layout;        // copy of the board's bank table, for display
 
-// Slot (0..3) for banks 1 to 4, or -1 for the loader and recovery.
+// Slot of a numbered bank, or -1 for the loader and recovery.
 static int descSlotForBank(int idx)
 {
-    unsigned char ef = Bank_Ef(idx);
-    if (ef >= 0x3 && ef <= 0x6) return (int)(ef - 0x3);   // 0x3->0 .. 0x6->3
-    return -1;
+    int slot = Desc_ColorSlot(idx);
+    return slot < EOS_DESC_SLOTS ? slot : -1;
 }
 
 // pending destructive action awaiting confirmation (PH_CONFIRM)
@@ -324,7 +323,7 @@ static void GotoPhase(AppPhase p)
 }
 
 // Choose the normal post-splash destination. Auto boot is deliberately limited
-// to a persisted, occupied user bank (Banks 1-4). Recovery is
+// to a persisted, occupied, numbered bank. Recovery is
 // never eligible. Snapshot the SMC eject counter so a physical Eject press
 // during the countdown can cancel even when no controller is connected.
 static void EnterAfterSplash(void)
@@ -512,16 +511,15 @@ static void Menu_Frame(WORD b)
 }
 
 // Shared hand-off for an on-board flash bank. Auto Boot only calls this for
-// Banks 1-4; the manual bank picker may also use it for Recovery.
+// numbered banks; the manual bank picker may also use it for Recovery.
 static void LaunchTableBank(int idx)
 {
-    unsigned char ef = Bank_Ef(idx);
     unsigned int rgb = Desc_GetColor(idx);
     int rc;
 
     if (rgb == 0xFFFFFFu) rgb = 0xFEFEFEu;
     Led_Show(EOS_LED_SOLID, rgb);
-    if (XboxRgb_BankEvent(ef == EOS_EF_RECOVERY ? 5 : (int)(ef - 0x2), rgb, 7000UL)) Sleep(15);
+    if (XboxRgb_BankEvent(Bank_EventId(idx), rgb, 7000UL)) Sleep(15);
     Lcd_HandOff(Bank_Name(idx));
     rc = Bank_Launch(idx);              // returns only if it failed
     s_autoBank = -1;
@@ -666,7 +664,7 @@ static int appendStr(char* out, int p, const char* s)
     return p;
 }
 
-// Bank numbers in the four-slot descriptor are user-visible 1..4. These
+// These
 // helpers describe actual allocation footprints, never a guessed flash target.
 static int appendBankNumber(char* dst, int p, int number)
 {
@@ -725,6 +723,11 @@ static void buildMgmtRow(char* out, int idx)
 {
     int p = 0;
     out[0] = 0;
+    // The number tells banks apart, because a BIOS name replaces "Bank 5".
+    if (descSlotForBank(idx) >= 0 && Bank_Occupied(idx)) {
+        p = appendBankNumber(out, p, idx);
+        p = appendStr(out, p, ". ");
+    }
     p = appendStr(out, p, Bank_Name(idx));
     p = appendStr(out, p, "   ");
     if (Bank_IsBoot(idx)) {
@@ -806,7 +809,7 @@ static void Confirm_Frame(WORD b)
         Ui_TextCenteredFit(28, g_scrW - 56, 173, name, EOS_WHITE);
         Ui_TextCenteredFit(28, g_scrW - 56, 209, target, EOS_WHITE);
         Ui_TextCenteredFit(28, g_scrW - 56, 248,
-            slot >= 0 ? "512K/1MB images are placed automatically." :
+            slot >= 0 ? "512K/1MB images go here if they fit, or to free banks." :
             "Recovery takes 256K, 512K, or 1MB.", EOS_DIM);
         Ui_TextCenteredFit(28, g_scrW - 56, 277,
             "Existing contents may be overwritten.", EOS_PURPLE);
@@ -1799,7 +1802,7 @@ static int  s_fwTgtSel = 0;   // restore: target bank
 
 static int s_fwIdx[EOS_BANK_MAX];   // bank index of each listed row
 
-// List banks 1 to 4 and recovery. used = only banks that hold a BIOS.
+// List the numbered banks and recovery. used = only banks that hold a BIOS.
 static void bankNames(const char** out, int* n, int used)
 {
     int i, c = 0;
@@ -2537,11 +2540,10 @@ static void BankMgmt_DrawDetails(int idx)
     Ui_TextLeftFit(x + 14, y + 37, w - 28, Bank_Name(idx), EOS_WHITE);
 
     n = appendStr(bankId, 0, slot >= 0 ? "BANK " : Bank_IsBoot(idx) ? "SYSTEM BANK" : "SPARE BANK");
-    if (slot >= 0) bankId[n++] = (char)('1' + slot);
+    if (slot >= 0) n = appendBankNumber(bankId, n, slot + 1);
     if (slot >= 0 && state == EOS_SLOT_SHADOW && owner >= 0) {
-        const char* s = " / PART OF ";
-        while (*s && n < 23) bankId[n++] = *s++;
-        bankId[n++] = (char)('1' + owner);
+        n = appendStr(bankId, n, " / PART OF ");
+        n = appendBankNumber(bankId, n, owner + 1);
     }
     bankId[n] = 0;
     Font_DrawScaled(x + 15, y + 65, bankId, EOS_DIM, 0.77f);
@@ -2561,8 +2563,10 @@ static void BankMgmt_DrawDetails(int idx)
     Font_DrawScaled(x + w - 72, y + 162, colorText, EOS_WHITE, 0.76f);
 
     Font_DrawScaled(x + 16, y + 181, "SLOT MAP", EOS_DIM, 0.76f);
-    for (i = 0; i < EOS_DESC_SLOTS; ++i) {
-        int ix = x + 15 + i * 39;
+    for (i = 0; i < Desc_Slots(); ++i) {
+        // Twelve banks fit without digits. A gap separates banks 1 to 4 from 5 to 12.
+        int wide = Desc_Slots() == EOS_DESC_FIRST;
+        int ix = wide ? x + 15 + i * 39 : x + 15 + i * 12 + (i >= EOS_DESC_FIRST ? 6 : 0);
         int st = mgmtVisualSlotState(i);
         int isMember = (slot >= 0 && owner >= 0 &&
             mgmtSlotOwner(i) == owner);
@@ -2571,7 +2575,8 @@ static void BankMgmt_DrawDetails(int idx)
         else if (st == EOS_SLOT_SHADOW) fill = (EOS_DIM & 0x00FFFFFF) | 0x78000000u;
         else fill = (EOS_PURPLE & 0x00FFFFFF) | 0x88000000u;
         if (isMember) fill = (EOS_PURPLE & 0x00FFFFFF) | 0xE8000000u;
-        Gfx_FillRounded(ix, y + 197, 33, 20, 6, fill);
+        Gfx_FillRounded(ix, y + 197, wide ? 33 : 10, 20, wide ? 6 : 3, fill);
+        if (!wide) continue;
         char digit[2] = { (char)('1' + i), 0 };
         Font_DrawScaled(ix + 12, y + 200, digit,
             isMember ? EOS_WHITE : EOS_DIM, 0.76f);
@@ -2616,8 +2621,7 @@ static void BankMgmt_Frame(WORD b)
         }
     }
     if (Pressed(b, s_prevBtn, BTN_A)) {
-        // Browse for an image. 256K goes to this bank. Larger ones go wherever
-        // they fit. See Bank_Flash.
+        // Browse for an image. See Bank_Flash for where it goes.
         if (Bank_IsLocked(s_mgmtSel)) {
             SetStatus("Cannot flash locked bank");
         }
@@ -2646,7 +2650,7 @@ static void BankMgmt_Frame(WORD b)
         }
     }
 
-    // White -> toggle the one persisted auto-boot target. Banks 1-4 only; an
+    // White -> toggle the one persisted auto-boot target. Not for recovery; an
     // empty bank or a shadow slot cannot be selected. Setting one bank clears any
     // previous auto-boot flag in the table before Bank_Save stores it.
     if (Pressed(b, s_prevBtn, BTN_WHITE)) {
@@ -2655,7 +2659,7 @@ static void BankMgmt_Frame(WORD b)
         int enable;
         int rc;
         if (Bank_IsLocked(s_mgmtSel) || slot < 0) {
-            SetStatus("Auto boot is Banks 1-4 only");
+            SetStatus("Auto boot needs a numbered bank");
         }
         else if (!Bank_Occupied(s_mgmtSel)) {
             SetStatus("Flash a BIOS before enabling auto boot");
@@ -2701,12 +2705,13 @@ static void BankMgmt_Frame(WORD b)
     Ui_TitleBar("BANK MANAGEMENT");
 
     {
-        /* free-slot / 1MB-budget indicator (dynamic bank layout) */
+        /* free banks */
         char hdr[48]; int hp = 0; int freeSlots;
         freeSlots = Desc_FreeSlots(&s_layout);
-        hp = appendStr(hdr, hp, "User banks:  ");
-        hdr[hp++] = (char)("0123456789"[freeSlots & 0x0F]);
-        hp = appendStr(hdr, hp, " of 4 free  (1MB budget)");
+        hp = appendBankNumber(hdr, hp, freeSlots);
+        hp = appendStr(hdr, hp, " of ");
+        hp = appendBankNumber(hdr, hp, Desc_Slots());
+        hp = appendStr(hdr, hp, " banks free  (256 KB each)");
         hdr[hp] = 0;
         Ui_TextCenteredFit(MGMT_MENU_LEFT, MGMT_MENU_RIGHT - MGMT_MENU_LEFT,
             92, hdr, EOS_DIM);

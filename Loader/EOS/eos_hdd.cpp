@@ -1,3 +1,12 @@
+// Modified for EOS Lite Loader by Darkone83 | Release dated 2026-12-29
+// Adapted XKHDD drive handling for the Loader ATA interface.
+// XKUtils by Team Assembly and contributors, via PrometheOS.
+// XKUtils portions are licensed under GNU GPL version 2 or later
+// (GPL-2.0-or-later). See ../../3rd-party/GPL-2.0.txt.
+// The combined EOS Lite Loader program is distributed under GNU GPL
+// version 3, without warranty. See ../../3rd-party/GPL-3.0.txt.
+// See ../../3rd-party/README.md for source credits and notices.
+
 // eos_hdd.cpp -- raw ATA security tools (primary master).
 // RXDK / MSVC2003 / C89: declarations before statements, no CRT, no sprintf.
 // SendATACommand logic + HDD password derivation ported from PrometheOS XKHDD.

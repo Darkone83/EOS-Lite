@@ -24,6 +24,12 @@ Thumbs.db
 /Loader/EOS/Debug/
 /Loader/EOS/Release/
 /Loader/EOS/x64/
+/Recovery/EOS/Debug/
+/Recovery/EOS/Release/
+/Recovery/EOS/x64/
+/Updater/EOS/Debug/
+/Updater/EOS/Release/
+/Updater/EOS/x64/
 *.iso
 *.xbe
 

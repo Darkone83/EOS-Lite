@@ -1,23 +1,31 @@
 # Licensing and credits
 
-The [MIT license](../LICENSE) applies to original EOS Lite software and documentation by Darkone83. Keep the upstream notices in the supplied files. The root license does not change the terms attached to third-party code, fonts, artwork or toolchains.
+The license depends on what you distribute. The root [MIT license](../LICENSE) covers Darkone83’s original contributions. Individual libraries, fonts and adapted code retain their own notices.
 
-## Loader source review
-
-| Component | Source and release check |
+| Work | Terms |
 | --- | --- |
-| [EEPROM helpers](../Loader/EOS/eos_ee_crypto.h) and [EEPROM data](../Loader/EOS/eos_ee_data.h) | The source headers identify Team-Assembly / Xbox-Linux XKUtils and XKEEPROM via PrometheOS and mark these portions GPLv2. The corresponding implementation files retain those notices. Review distribution terms for the combined Loader and include the applicable license text and corresponding source before publication. |
-| [stb_image.h](../Loader/EOS/stb_image.h) | Preserve the embedded license options and attribution. |
-| [minimp3.h](../Loader/EOS/minimp3.h) | Preserve the included CC0 dedication and upstream reference. |
-| [Embedded font atlas](../Loader/EOS/eos_font_data.h) | The header identifies DejaVu Sans. Verify and include the applicable font notices before redistribution. |
-| RXDK, ESP-IDF and the Loader template | Obtain the development tools and compatible template separately. Keep the original notices for any redistributed components, including code linked into the C6 binaries. |
+| [EOS Lite Loader 0.4.0](../Loader/README.md) as a combined program | [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt) |
+| [EOS Lite Recovery 0.1.0](../Recovery/README.md) as a combined program | [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt) |
+| Darkone83’s own code and documentation, including the original portions of the firmware, Manager, tools and Updater | [MIT](../LICENSE) |
+| XKUtils portions in Loader | [GPL version 2](../3rd-party/GPL-2.0.txt) or any later version. Loader uses the version 3 option for the combination. |
+| Bundled fonts and media libraries | See the [component index](../3rd-party/README.md#included-license-texts) for individual terms. |
 
-Review the PCB design files and artwork separately before assigning reuse terms. The EOS Lite logo and Darkone83 / Valkitti artwork are in [images](../images/).
+## Source and binary distribution
+
+**Loader and Recovery source.** Each combined application is distributed under GPLv3 without warranty. Retain the copyright, license, warranty and attribution notices. Include the [GPLv3 text](../3rd-party/GPL-3.0.txt), [MIT notice](../LICENSE) and [applicable component notices](../3rd-party/README.md). Mark modifications prominently and give the relevant date. The dated comments in the adapted files identify the EOS Lite release and describe the changes.
+
+**Loader and Recovery binaries.** If distributing a build, follow GPLv3 section 6 for the distribution method you use. For a download, one option is to offer the complete Corresponding Source for that exact build alongside the binary at no further charge. Include the scripts needed to build and install it. Check whether Installation Information is required when supplying a device. See GPLv3 sections 1, 4, 5 and 6 for the full terms.
+
+**Dependencies and assets.** Darkone83 confirmed permission to use the Kodi editor option tables and the Cerbios calculator in EOS Lite Loader. See the [source credits](../3rd-party/README.md#additional-source-credits) for attribution. Confirm redistribution rights for any linked libraries, boot templates and artwork you include.
+
+## Tools, images and hardware
+
+Obtain RXDK, ESP-IDF and a compatible boot template separately. Check the applicable terms for libraries linked into any binaries you distribute. Keep personal BIOS images, boot templates, SDK files, local configuration and console backups outside the public source tree.
+
+Review reuse terms for the [PCB design](../PCB/README.md) and artwork separately. The EOS Lite logo and Darkone83 / Valkitti artwork are in [images](../images/). The Updater build embeds its own [title image](../Updater/EOS/titleimage.png).
 
 ## Project references
 
 - [EOS](https://github.com/Darkone83/EOS) and [EOS Loader](https://github.com/Darkone83/EOS_Loader)
 - [ModXo](https://github.com/Team-Resurgent/Modxo) and [OpenXenium](https://github.com/Ryzee119/OpenXenium)
 - [ESP-IDF 5.5.5](https://github.com/espressif/esp-idf/tree/v5.5.5)
-
-The repository includes C6 device firmware. Keep personal BIOS images, boot templates, packed Xbox images, SDK files, local configuration and console backups out of the source tree.

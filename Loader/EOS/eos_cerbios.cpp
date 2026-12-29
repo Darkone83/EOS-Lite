@@ -1,3 +1,10 @@
+// Modified for EOS Lite Loader by Darkone83 | Release dated 2026-12-29
+// Integrated Cerbios settings tables and a clock calculator into Loader.
+// Sources include the PrometheOS Kodi editor and Cerbios_Overclock_Calc.py.
+// See ../../3rd-party/README.md for separate source credits and terms.
+// The combined EOS Lite Loader program is distributed under GNU GPL
+// version 3, without warranty. See ../../3rd-party/GPL-3.0.txt.
+
 // eos_cerbios.cpp -- Cerbios .ini editor + overclock calculator.
 // See eos_cerbios.h for the model. RXDK / no CRT frills.
 #include "eos_cerbios.h"

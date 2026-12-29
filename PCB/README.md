@@ -2,7 +2,9 @@
 
 The carrier fits a Waveshare ESP32-C6-Zero with 8 MiB flash to the original Xbox LPC header. The Xbox supplies 5 V during normal operation. Disconnect the carrier from the Xbox for USB programming.
 
-## Current carrier
+## V1.1 production files
+
+**Use the files in this directory for V1.1.** Both revisions have the same filenames. Keep the fabrication ZIP, bill of materials, placement data and schematic from the same revision together. The [V1.0 prototype](#archived-v10-prototype) is here for historical reference.
 
 | File | Use |
 | --- | --- |
@@ -12,15 +14,25 @@ The carrier fits a Waveshare ESP32-C6-Zero with 8 MiB flash to the original Xbox
 | [Pick and place](PickAndPlace.xlsx) | Component positions, sides and rotations |
 | [EOS Lite PCB archive](EOS%20Lite.zip) | Board fabrication package |
 
-Use the top-level files together. [devel](devel/) contains the earlier prototype with RN2 and the 1.6 switch. The current schematic is V1.1.
-
-### Assembly for r0.12.1
+### Assembly for r0.14.3
 
 Fit U2 (ESP32-C6-Zero), D1 (SS14), RN1 (Yageo YC164-JR-0722RL), LPC and XSMB. D0 is a solder pad.
 
-**Leave R1 unpopulated.** This 22 Ω 0603 position appears in the BOM and assembly data for a future SERIRQ connection. Mark it DNP in the assembly order. The serial interface in this revision is polled. Keep RN1 fitted for LAD0–3.
+**Leave R1 unpopulated.** The V1.1 bill of materials and placement file both list this 22 Ω 0603 resistor for a future SERIRQ connection. Mark R1 as do not populate (DNP) in the assembly order. Keep RN1 fitted for LAD0–3. This firmware uses polled serial communication.
 
-## Electrical connections for r0.12.1
+**Leave the Recovery pads open.** The bottom paste layer in this fabrication ZIP includes openings over the jumper. For stencil assembly, ask the assembler to omit paste on both halves and check that the gap is clear after reflow. Confirm how the fabricator will handle the via in the U2 pin 10 land.
+
+## Recovery bridge
+
+On the [back of the updated V1.1 board](PCB_Back.png), find the boxed pair marked **Recovery** below D0, beside R1. The [schematic](Schematic.png) connects one half to GPIO22 (U2 pin 10) and the other to ground. The input has an internal pull-up. The bridge needs no extra resistor.
+
+1. Install [Recovery](../Recovery/README.md#build-and-install) through Manager before you need it. Leave the pads open during normal use.
+2. With the console off and USB disconnected, join only the two Recovery pads. At the next cold start, r0.14.3 gives the repair image priority over the selected bank.
+3. After a repair, choose **Restart** for one normal boot. Once the console is off and USB is disconnected, remove the bridge. Check the gap before the next cold start.
+
+Earlier boards may also say V1.1. Check for the labeled pads before using this procedure. On boards without the pads, use the [BOOT button procedure](../Recovery/README.md#enter-recovery). Avoid r0.14.2, which used the serial RX pin (GPIO17).
+
+## Electrical connections for r0.14.3
 
 | Signal | C6 GPIO | Installation |
 | --- | --- | --- |
@@ -30,11 +42,21 @@ Fit U2 (ESP32-C6-Zero), D1 (SS14), RN1 (Yageo YC164-JR-0722RL), LPC and XSMB. D0
 | LCLK | 14 | Clock input |
 | D0 | 18 | Earlier boards with selectable onboard BIOS only. Leave disconnected on 1.6. |
 | SERIRQ | 20 | Reserved path through R1 to LPC pin 16. Leave R1 out. |
+| RECOVERY | 22 | Normally open. The labeled jumper connects U2 pin 10 to GND when closed. |
 
-The 1.6 selector is no longer needed. GPIO17 is unused. The current BOM omits RN2. LCLK, LRESET# and LFRAME# must remain continuous.
+The 1.6 selector is no longer needed. Leave GPIO17 (RX) unconnected. The current BOM omits RN2. LCLK, LRESET# and LFRAME# must remain continuous.
 
 **Xbox 1.6** needs an LPC rebuild that includes LFRAME#. Keep D0 and LFRAME# separate. On earlier boards, a grounded D0 forces LPC boot and prevents the Loader from selecting the onboard BIOS.
 
 For normal use, disconnect USB before powering the console. For [live serial debugging](../ESP32%20C6/README.md#serial-port-for-debugging), verify that your carrier supports both power sources first. The presence of D1 alone does not establish this.
 
 See the [firmware wiring notes](../ESP32%20C6/README.md#wiring) and [USB programming guide](../tools/README.md).
+
+## Archived V1.0 prototype
+
+The [devel folder](devel/) preserves the original V1.0 prototype, including its [schematic](devel/Schematic.png), board views, fabrication ZIP and assembly spreadsheets. It is a historical snapshot. For current orders, use the [V1.1 production files](#v11-production-files).
+
+| Revision | How to identify it | Intended use |
+| --- | --- | --- |
+| V1.1 | RN1 and a separate R1 footprint. The updated layout adds Recovery pads. | Current builds. Leave R1 unpopulated and the bridge open. |
+| V1.0 | RN1, RN2 and the 1.6 selector switch. | Prototype reference only. Keep these files together in `devel/`. |

@@ -11,12 +11,13 @@ keeps the kernel's XBE-location expectations satisfied; the single variable is
 your launcher XBE.
 
 Usage:
-  pack:    python3 eos_pack.py pack  <template.bin> <your_loader.xbe> <out.bin>
+  pack:    python3 eos_pack.py pack  <template.bin> <your_loader.xbe> <out.bin> [loader|recovery <version>]
   unpack:  python3 eos_pack.py unpack <image.bin> <out.xbe>
   verify:  python3 eos_pack.py verify <image.bin>          (round-trips the payload)
 """
 import sys, struct, hashlib
 import lz4.block
+import eos_tag
 
 XBE_REGION_OFF   = 0x100000      # XeniumOS bank base (descriptor + LZ4 XBE)
 XBE_REGION_LIMIT = 0x180000      # kernel sits at/after here
@@ -30,7 +31,7 @@ def _decompress(image: bytes, off=XBE_REGION_OFF) -> bytes:
     dec, comp = struct.unpack("<II", image[off:off+8])
     return lz4.block.decompress(image[off+8:off+8+comp], uncompressed_size=dec)
 
-def pack(template_path, xbe_path, out_path):
+def pack(template_path, xbe_path, out_path, tag=None):
     img = bytearray(open(template_path, "rb").read())
     xbe = open(xbe_path, "rb").read()
     if xbe[:4] != b"XBEH":
@@ -41,6 +42,9 @@ def pack(template_path, xbe_path, out_path):
         sys.exit("ERROR: descriptor+XBE (0x%X) exceeds XeniumOS bank (0x%X)" % (len(blob), REGION_MAX))
     img[XBE_REGION_OFF:XBE_REGION_LIMIT] = b"\x00" * REGION_MAX
     img[XBE_REGION_OFF:XBE_REGION_OFF+len(blob)] = blob
+    if tag:
+        eos_tag.write(img, *tag)
+        print("tag: EOS Lite %s %s" % (tag[0], '.'.join(map(str, tag[1]))))
     open(out_path, "wb").write(img)
     print("packed -> %s  (XBE %d B -> LZ4 %d B, %.0f%% of bank)" %
           (out_path, len(xbe), len(comp), 100*len(blob)/REGION_MAX))
@@ -66,6 +70,12 @@ if __name__ == "__main__":
     if len(sys.argv) < 2: sys.exit(__doc__)
     cmd = sys.argv[1]
     if   cmd == "pack"   and len(sys.argv)==5: pack(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd == "pack" and len(sys.argv)==7:
+        try:
+            tag = eos_tag.parse(sys.argv[5], sys.argv[6])
+        except ValueError as e:
+            sys.exit("ERROR: %s" % e)
+        pack(sys.argv[2], sys.argv[3], sys.argv[4], tag)
     elif cmd == "unpack" and len(sys.argv)==4: unpack(sys.argv[2], sys.argv[3])
     elif cmd == "verify" and len(sys.argv)==3: verify(sys.argv[2])
     else: sys.exit(__doc__)

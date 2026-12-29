@@ -39,8 +39,13 @@ _Static_assert(offsetof(bus_ctl_t,read)==8 && offsetof(bus_ctl_t,ee)==10 &&
 // Values for 0xEF. Banks 1 to 4 are 3 to 6. The boot kernel of a loader image
 // uses 1, 2, and 10 to reach its own parts, so recovery has 13. Without a loader
 // image, 10 also selects recovery, as on Xenium.
-enum { ID_BOOT=1, ID_XBE=2, ID_BANK1=3, ID_XENIUM_RECOVERY=10, ID_RECOVERY=13,
-       ID_SETTINGS=12, ID_TABLE=15, RECOVERY=4, BANKS=5 };
+// ID_LOADER is only for flash commands: the last 1 MiB of a packed loader. Erase
+// its first block first and write it last, so that a loader that isn't complete
+// has no header and starts recovery mode.
+enum { ID_BOOT=1, ID_XBE=2, ID_BANK1=3, ID_XENIUM_RECOVERY=10, ID_LOADER=11, ID_RECOVERY=13,
+       ID_SETTINGS=12, ID_MORE=14, ID_TABLE=15, RECOVERY=4, BANKS=5, MORE=8 };
+// The power-on choice in the table is an ID, or BOOT_MORE + 0 to 7 for banks 5 to 12.
+enum { BOOT_MORE=16 };
 enum { COLOR_UNSET=0xffffff };
 
 // Bank table. The first 64 bytes are the EOS descriptor, version 1. Bank
@@ -66,20 +71,41 @@ typedef struct __attribute__((packed)) {
     uint32_t sequence;        // the higher valid copy wins
     char name[BANKS][16];
     uint8_t auto_start;       // ID that the loader starts after a countdown
-    uint8_t spare5[91];
+    uint8_t has_more;         // 1: the second page must be valid too
+    uint8_t spare5[90];
     uint32_t crc;             // CRC-32 of everything before it
 } bank_table_t;
 _Static_assert(offsetof(bank_table_t,colr)==0x2c && offsetof(bank_table_t,lite)==0x40 &&
                offsetof(bank_table_t,sequence)==0x4c && offsetof(bank_table_t,name)==0x50 &&
                offsetof(bank_table_t,crc)==0xfc && sizeof(bank_table_t)==256,"bank table");
 
+// The second page, 256 bytes after the first: banks 5 to 12, 256 KiB each in the
+// "more" partition. Added in r0.14.0.
+typedef struct __attribute__((packed)) {
+    char magic[4];            // EOSX
+    uint8_t version, slots, spare[2];
+    uint32_t sequence;        // the same as in the first page
+    struct __attribute__((packed)) {
+        uint8_t state, size;  // as in the first page
+        uint8_t rgb[3], spare[3];
+    } slot[MORE];
+    char name[MORE][16];
+    uint8_t spare2[48];
+    uint32_t crc;
+} bank_more_t;
+_Static_assert(offsetof(bank_more_t,slot)==12 && offsetof(bank_more_t,name)==76 &&
+               offsetof(bank_more_t,crc)==252 && sizeof(bank_more_t)==256,"second page");
+
 typedef struct { const void *part; uint32_t offset, bytes; } area_t;
 
 extern bus_ctl_t bus_ctl;
 unsigned banks_start(void);        // 0, 1 no partition, 2 no BIOS
+bool banks_power_on(void);         // choose normal or recovery mode, then the bank
+bool banks_loader_written(void);   // true if it is complete
+void banks_restart(uint8_t id);    // a warm reset starts this ID
 bool banks_select_boot(void);      // go back to the power-on bank. Takes up to 10 ms.
 bool banks_next(void);             // make the next filled bank the power-on bank
-uint32_t banks_color(uint8_t id);  // COLOR_UNSET if none
+uint32_t banks_color(uint8_t id);  // an ID or a power-on choice. COLOR_UNSET if none.
 uint8_t banks_boot(void);
 uint8_t banks_brightness(void);
 void banks_print(void);
@@ -90,5 +116,6 @@ uint8_t *banks_stage(void);                        // take the SRAM bank as a wo
 bool banks_crc(uint8_t id,uint32_t *crc);
 bool banks_prepare(uint8_t id);                    // false if the bank is empty
 bool banks_area(uint8_t id,bool write,area_t *a);  // flash that an ID may reach
-void banks_table_read(uint8_t page[256]);
-bool banks_table_write(const uint8_t page[256]);   // checks it first
+uint32_t banks_more_bytes(void);                   // size of the bank in REG_MORE, or 0
+bool banks_table_read(unsigned number,uint8_t page[256]);
+bool banks_table_write(unsigned number,const uint8_t page[256]);   // checks it first

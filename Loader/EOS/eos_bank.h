@@ -1,14 +1,17 @@
 // eos_bank.h -- bank list, flash and delete, and launch.
 //
-// The list mirrors the bank table on the board (see eos_descriptor.h). A bank is
-// chosen by the low nibble of I/O port 0xEF. The choice survives a warm reset,
-// and a power cycle returns to the power-on bank.
+// The list mirrors the bank table on the board (see eos_descriptor.h):
 //
-//   0x1 loader    0x3-0x6 banks 1 to 4    0xD recovery
+//   index 0        the loader
+//   index 1 to 12  banks 1 to 12, or 1 to 4 with older firmware
+//   last index     recovery
+//
+// The low nibble of I/O port 0xEF chooses what starts at a warm reset. A power
+// cycle returns to the power-on bank.
 #pragma once
 #include <xtl.h>
 
-#define EOS_BANK_MAX 6
+#define EOS_BANK_MAX 14
 #define EOS_BANK_NAMELEN 17             // 16 characters and a zero
 
 #define EOS_BANK_SIZE_256K 0
@@ -20,15 +23,16 @@ int           Bank_Save(void);          // store names and the auto-boot choice
 
 int           Bank_Count(void);
 const char*   Bank_Name(int idx);
-unsigned char Bank_Ef(int idx);
-int           Bank_IndexForEf(unsigned char ef);    // -1 if none
+unsigned char Bank_Ef(int idx);         // number for the Flash_ functions
+int           Bank_IsRecovery(int idx);
+int           Bank_EventId(int idx);    // number for XBOX-RGB
 void          Bank_SetName(int idx, const char* name);
 
 int  Bank_Occupied(int idx);            // 1 = a BIOS starts at this bank
 int  Bank_SizeCode(int idx);            // EOS_BANK_SIZE_*
 int  Bank_Bytes(int sizeCode);
 
-// One of banks 1 to 4 can start after a countdown.
+// One numbered bank can start after a countdown. Recovery can't.
 int  Bank_IsAutoBoot(int idx);
 void Bank_SetAutoBoot(int idx, int enabled);
 int  Bank_AutoBootIndex(void);          // -1 if none
@@ -49,8 +53,8 @@ int  Bank_LaunchIndex(int n);           // -1 if none
 #define EOS_BANK_ERR_COPY    -26        // the board would serve something else
 #define EOS_BANK_ERR_FLASH   -4096      // Bank_Error has the details
 
-// Write a BIOS. 256 KiB goes to bank idx. Larger ones go wherever they fit, and
-// a 256 KiB bank moves if that makes room. Recovery takes any size. Repeated
+// Write a BIOS. 256 KiB goes to bank idx. Larger ones go there if there is room,
+// or wherever they fit, and a 256 KiB bank moves if that makes room. Recovery takes any size. Repeated
 // data is stored once. *outIdx receives the bank that was used.
 int  Bank_Flash(int idx, const unsigned char* data, int len, const char* name, int* outIdx);
 int  Bank_Delete(int idx);

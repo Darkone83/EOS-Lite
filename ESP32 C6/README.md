@@ -1,19 +1,20 @@
-# EOS Lite r0.12.1
+# EOS Lite firmware r0.14.3
 
-Original Xbox 1.0–1.6 · Waveshare ESP32-C6-Zero · 8 MiB · ESP-IDF 5.5.5
+**Darkone83** · Waveshare ESP32-C6-Zero · 8 MiB · ESP-IDF 5.5.5
 
-**Source release by Darkone83** · EOS Lite Manager **1.1** · Xbox Loader **0.3.2**
+This firmware serves Xbox boot images on the LPC bus. It implements Xenium LED and bank ports `0xEE` and `0xEF`, EOS command ports `0xEC` and `0xED`, and a polled Super I/O serial port. [Build and flash](#build-and-flash) first, then install the desired images with [Manager 1.4](../tools/README.md).
 
-The ESP32-C6 serves boot images over LPC. Ports `0xEE` and `0xEF` control the LED and bank selection. The Xbox Loader uses `0xEC` and `0xED` to manage banks. This version adds a [polled Super I/O serial port](#serial-port-for-debugging) over USB.
+**r0.14.3 adds a normally open [Recovery bridge](../PCB/README.md#recovery-bridge) on GPIO22.** Darkone83 confirmed that this firmware works as expected on original Xbox hardware. Skip r0.14.2, which assigned the bridge to GPIO17 (serial RX). The bank layout is unchanged from r0.14.1.
 
-[Build and flash the firmware](#build-and-flash) before setting up a new module. Supply your own BIOS or packed Loader image. The source package contains no firmware binaries, BIOS or packed Loader.
-
-**Validation.** Darkone83 reported boot and web-flashed bank launches with r0.11.2 on Xbox 1.4 and 1.6. The [r0.12.1 replay log](review/results.txt) covers the serial interface and records four failed reads following pauses at 11 ns. Hardware validation of this revision is pending.
+r0.14.0 expanded the board to twelve BIOS slots. r0.14.1 fixed persistent startup of a BIOS selected from Recovery after repeated Loader failures. See the [validation notes](../docs/README.md#validation) for the hardware results and separate host checks.
 
 ## Banks
 
-Four banks share 1 MiB, as on Xenium and EOS. Recovery is separate, holds up to 1 MiB, and
-works like any other bank. Nothing protects it from being replaced.
+There are 12 banks of 256 KiB, 3 MiB in total, and a separate recovery bank of 1 MiB:
+
+- **Banks 1–4** share 1 MiB, as on Xenium and EOS, and keep their Xenium IDs.
+- **Banks 5–12** share 2 MiB. They need r0.14.0 or later.
+- **The recovery bank** holds up to 1 MiB and works like any other bank. Xbox software can replace this BIOS.
 
 | Xenium ID (`0xEF`) | Serves |
 |---|---|
@@ -24,76 +25,56 @@ works like any other bank. Nothing protects it from being replaced.
 | `9` | All 1 MiB of the shared space |
 | `A` | Image offset `0x1C0000` if a loader is installed. Otherwise, recovery |
 | `D` | Recovery |
+| `E` | One of banks 5–12, see [Command ports](#command-ports) |
 
-- A 512 KiB BIOS starts at bank 1 or 3. A 1 MiB BIOS uses all four.
+- A 512 KiB BIOS starts at bank 1, 3, 5, 7, 9, or 11. A 1 MiB BIOS starts at bank 1, 5, or 9.
+- [Loader 0.4.0](../Loader/README.md) and Manager 1.4 support all twelve slots. Loader 0.3.2 and earlier list only banks 1–4 and the spare recovery BIOS.
 - The bank that `0xEF` selects survives a warm reset. Turning off the
   console goes back to the power-on bank. The board knows that from a reset of 150 ms or more
   without the LPC clock.
 - `0xEF` value `0` starts the onboard BIOS at the next reset. See [D0 and the onboard BIOS](#d0-and-the-onboard-bios).
 - The firmware ignores a selection of an empty bank.
-- If the power-on bank is empty, the firmware tries recovery, then the other banks, then ID 1.
+- If the selected bank is unavailable, the firmware checks the spare recovery BIOS, banks 1–4, ID 1 and then banks 5–12. Recovery mode has its own selection rules below.
 - A 256 KiB power-on bank runs from SRAM. Other banks run from flash, with a longer WAIT.
 
 - Recovery moved from `A` to `D`, because the loader's boot kernel uses `A` to read the end of
   the loader. The firmware converts an r0.8.0 power-on choice of recovery.
 
+### Recovery mode
+
+The [Recovery application](../Recovery/README.md) boots from the USB-only `rescue` partition at `0x700000`. The board can map this image to the same boot IDs as Loader. The writable recovery BIOS uses ID `D` and occupies a separate partition.
+
+| Condition | Action with a Recovery image installed |
+| --- | --- |
+| GPIO22 grounded at power-on | Start Recovery before checking the BOOT request, Loader state or failure count. A BIOS selection does not bypass the bridge. |
+| BOOT held for five seconds on a running console | Request Recovery on the next power cycle. The LED shows a rainbow. A red indication after the hold means no image was found. |
+| Loader selected, but the Loader header is absent after a failed install | Enter Recovery on power-up. |
+| Kernel reached 50,000 served reads, then reset or no application command within 30 seconds | Add eight failure points. Three such failures reach the 24-point threshold. |
+| Earlier failure after reads began | Add two points. Twelve such failures reach the same threshold. |
+| No ordinary image can start | Try Recovery. |
+
+**Bridge behavior.** The [GPIO input](main/transport.c) uses an internal pull-up. Initialization allows 100 µs for the line to settle. All 64 samples must read low to request Recovery. Leave the pads open in normal use. The [power-on logic](main/recovery.c) samples the bridge before selecting the image.
+
+**Restart** in Recovery lets the board try its configured Loader or BIOS once. The next cold start checks the bridge again. A BOOT request can be canceled in software, but a closed bridge keeps priority. Power down and disconnect USB before opening or closing it. Without a usable Recovery image the firmware tries the normal boot targets. If one is available, the firmware requests a red indication for about two seconds at startup.
+
+The [failure counter](main/recovery.c) accepts mixed failures and counts each attempt once. For a normal Loader start, the first processed application command marks Loader alive. A later hang may require manual entry. A boot image that never sends EOS commands can be mistaken for a failed Loader.
+
+After a failed start sequence, use **Restart** inside Recovery to return to a normal boot. When installing a fallback BIOS, select **Start this BIOS at power-on**, choose **Restart** and allow the BIOS to settle. The firmware saves the cleared score during a quiet interval. A Loader repair also clears the score. Holding BOOT again for five seconds cancels a pending request or clears the failed-start state. A missing Loader will still require repair.
+
 ### Install the loader
 
-Use a complete 2 MiB Xenium template and a matching packer for `default.xbe` or `EOSLite.xbe`. The EOS Lite repository's top-level `tools/eos_pack.py` uses raw LZ4 for PrometheOS 1.5.0. Templates using LZX require a matching packer. The Xbox motherboard revision does not determine compression.
-
-To install, select the packed image in Manager or pass it to the `loader` command below. Manager checks the structure and rejects incompatible compression when it recognizes the kernel version.
-
-**First Loader installation** writes the upper 1 MiB of the Xenium image and selects Loader for power-on. The existing BIOS banks and recovery stay in place.
-
-**Replacing an installed Loader erases the entire board.** Manager saves an 8 MiB backup and individual BIOS files, then erases the flash and installs the firmware and new Loader. With this source package it uses the installed firmware from the backup. If the backup fails, the erase does not start. Reflash your BIOS banks and recovery individually and reconfigure their names, colors and Loader settings. A full restore also brings back the previous Loader.
+Use the [Loader guide](../Loader/README.md) to build and pack the correct 2 MiB image for your template. First installation writes its upper 1 MiB and selects Loader. To replace Loader without clearing the user banks, install it from [Recovery](../Recovery/README.md#repair-the-loader). Manager's replacement process backs up and erases the entire board.
 
 ### Manage banks from a PC
 
-EOS Lite Manager runs on Windows, macOS, and Linux with Python 3.9 or later. In the `tools` folder,
-start one of the following:
+Use the [Manager commands and backup guide](../tools/README.md). Always disconnect the carrier from the Xbox before USB programming. Select **Board → Recovery mode** to install the repair application. A dropped 2 MiB file is treated as a Loader.
 
-| System | File |
-|---|---|
-| Windows | `Start on Windows.bat` |
-| macOS, Linux | `start-on-mac-or-linux.command` |
-| Any | `python eos_lite_manager.py` |
-
-On first use, Manager downloads missing Python packages for the requested operation. They go into
-`.eos-lite-manager` in your home folder, so your other Python packages don't change. To remove them,
-delete that folder.
-
-- **macOS:** the first time, Control-click the `.command` file and select **Open**.
-- **Debian and Ubuntu:** the tool can ask you to install `python3-venv` or `libxcb-cursor0`. It
-  shows the command.
-- **Linux:** if your user can't open the port, the tool shows the command that fixes it.
-
-Disconnect the board from the console before you connect USB. The window finds the board. Select
-**Connect**, then drop a BIOS file on the window or select **Add BIOS**.
-
-**Board** > **Back up** saves the whole flash and each BIOS in `EOS Lite Backups` in your home folder.
-**Restore** erases the board and writes `full-flash.bin` from a backup.
-
-Run these examples from the firmware directory. Replace COM9 with your port. The CLI works without PySide6. The [build guide](#build-and-flash) explains how to prepare `firmware-files`.
-
-```sh
-python tools/eos_lite_manager.py -p COM9 list
-python tools/eos_lite_manager.py -p COM9 flash bios.bin --color blue --boot
-python tools/eos_lite_manager.py -p COM9 flash spare.bin --bank recovery
-python tools/eos_lite_manager.py -p COM9 firmware firmware-files
-python tools/eos_lite_manager.py -p COM9 loader my-packed-loader.bin
-python tools/eos_lite_manager.py -p COM9 backup
-python tools/eos_lite_manager.py -p COM9 restore full-flash.bin
-python tools/eos_lite_manager.py -p COM9 boot loader
-```
-
-By default, the tool finds space. It fills half-used pairs first, and moves a bank if
-that makes room for 512 KiB. It also removes mirroring, so a 1 MiB file that repeats one
-256 KiB BIOS uses 256 KiB. When migrating a legacy BIOS, Manager saves the populated 2 MiB image and copies the legacy BIOS into bank 1 at image offsets `0x000000`–`0x03FFFF`. Keep a full backup as well.
+A firmware-only update writes the bootloader, partition table and application. Include the new [partition table](partitions.csv) for the `more`, `trace` and `rescue` regions. Back up the previous flash before migrating. Use Manager 1.4 with this layout.
 
 ### Choose a bank without a PC
 
-While the console is on, hold **BOOT** on the module for about half a second. The LED shows
-the color of the next filled bank for two seconds. The loader is part of the cycle and has no color. That bank starts at the next power-on.
+While the console is on, press **BOOT** on the module for about half a second, then release it. The
+LED then shows the color of the next filled bank for two seconds. The loader is part of the cycle and has no color. That bank starts at the next power-on.
 Don't hold **BOOT** while you turn on the console, because the module then waits for a download.
 
 ## LED
@@ -103,10 +84,8 @@ Don't hold **BOOT** while you turn on the console, because the module then waits
 3. The loader sets any color. Other Xbox software uses `0xEE`, where bit 0 is red,
    bit 1 is green, and bit 2 is blue. `0` turns the LED off. Both last until the next reset.
 
-```sh
-python tools/eos_lite_manager.py -p COM9 color 1 FF8000
-python tools/eos_lite_manager.py -p COM9 brightness 40
-```
+    python tools/eos_lite_manager.py -p COM9 color 1 FF8000
+    python tools/eos_lite_manager.py -p COM9 brightness 40
 
 ## Reply timing
 
@@ -117,7 +96,9 @@ python tools/eos_lite_manager.py -p COM9 brightness 40
 | 2 | 10–25 ns |
 | 3 | 20–30 ns |
 
-Automatic mode ranks settings by average replies per attempt in saved traces. If a reset
+The firmware starts with the setting that served the most reads in saved traces. Settings that
+haven't been tried come before settings that never worked. A setting that has worked before gets
+two tries in a row, and another after each other setting. If a reset
 follows an attempt that didn't load the BIOS, it tries the next one. To use one setting for every attempt, set **Launch replies this many CPU cycles early** in
 `idf.py menuconfig` to that number. The default, `4`, chooses from the saved traces.
 
@@ -126,15 +107,35 @@ follows an attempt that didn't load the BIOS, it tries the next one. To use one 
 1. The CPU scans LAD every two cycles for `0`.
 2. It samples the command, eight address nibbles, and the turnaround at fixed times.
    Each sample is within half a cycle of the middle of its valid window.
-3. It checks for memory read command `4`, the sampled upper address bits and turnaround before driving WAIT.
-4. It fetches the byte from SRAM or mapped flash, finds an LCLK rise, and sends READY, low, high, and `F`.
+3. It drives WAIT only if the command is `4` and A31–A24 and the turnaround are all `F`.
+4. It fetches the byte from the selected SRAM or flash window, finds an LCLK rise, and sends READY, low, high, and `F`.
 
 ## Command ports
 
 Write a register number to `0xEC`, then read or write its value at `0xED`. `main/commands.h`
-lists the registers. Numbers 0–18 match EOS. The board refuses writes to the loader's own area.
+lists the registers. Numbers 0–18 match EOS.
 
-The loader writes a bank in three steps:
+ID `B` is the loader area, image offsets `0x100000`–`0x1FFFFF`, for flash commands only. To update
+the loader, erase its first 64 KiB block, write the other blocks, and write the first block last.
+If the power fails before that, the board starts recovery mode. The recovery mode area has no ID.
+
+Banks 5–12 share ID `E`. The following sequence selects one.
+
+1. Write its number to register `0x3C`: `0` for bank 5 to `7` for bank 12.
+2. Use ID `E` in flash commands. Offsets start at that bank.
+3. To start it, send command `3` for ID `E`, write `0x0E` to `0xEF`, then reset.
+
+Their table is page 1 of ID `F`, `bank_more_t` in `main/banks.h`. In page 0, a power-on choice of
+`16` to `23` means banks 5–12. Register `0x38` is `5` or higher if the firmware has these banks.
+
+| Register | Purpose |
+|---|---|
+| `0x3A` | Recovery mode. Bit 0: running. Bit 1: installed. Bit 2: starts at the next power-on. Bits 4–6: reason. Value `5` in that field indicates the GPIO22 bridge. |
+| `0x3B` | What the next reset starts. `1`: normal. `2`: recovery mode. |
+| `0x3C` | Bank 5–12 that commands use |
+| `0x3D` | Bank 5–12 that `0xEF` value `E` serves |
+
+The Loader writes each bank in three steps.
 
 1. **Stage:** it sends up to 256 KiB to SRAM, one page at a time, in chunks of 16 bytes. The
    board reports its position and a sum after each chunk, so only a bad chunk is sent again.
@@ -159,7 +160,7 @@ The C6 emulates the LPC47M152-style configuration ports and COM1 register interf
 | `0x2E`, `0x2F` | Super I/O index and data. `0x55` enters configuration mode and `0xAA` leaves it. |
 | `0x3F8`–`0x3FF` | Serial port registers. The baud rate and format have no effect. |
 
-To use it:
+Use a debug-enabled BIOS for kernel messages.
 
 1. With a verified dual-power setup, start the console and open the USB serial port in a terminal. The terminal
    must set DTR, which most do. While no program has the port open, line status
@@ -189,16 +190,13 @@ To use it:
 - Writing `0xAA` to `0x2E` in configuration mode also empties the buffers.
 - As with ModXo, setting the baud rate sends one stray character to the PC.
 
-These parts differ from ModXo, because the C6 needs them:
+### C6 implementation details
 
 - The LPC scan fills the USB hardware buffer itself, instead of TinyUSB.
 - The board detects an unplugged cable from the USB frame number.
 - `0xAA` discards up to eight received bytes, so that the Xbox doesn't wait long.
 - Reads that ModXo leaves undefined return `0xFF` at `0x2E` and `0x2F`, and `0` at `0x3F8`.
 
-Also:
-
-- Kernel debug output needs a BIOS that was built with it.
 - While the console is on, opening the port can't restart the board. For the same reason,
   `esptool` can't start a download then. Turn off the console before you flash.
 
@@ -216,7 +214,7 @@ The normal firmware flash writes the bootloader, partition table and application
 
 ### Install a local build with Manager
 
-After `idf.py build`, create a folder named `firmware-files` outside the build directory. Copy these three files into it, side by side, keeping their filenames.
+Choose **Install firmware** or **Update** and select `build/eos_lite.bin`. Manager 1.4 also accepts all three outputs together in a separate folder. From this firmware directory the CLI command is `python tools/eos_lite_manager.py -p COM9 firmware build`. Use your actual port.
 
 | Build output | Flash offset |
 | --- | --- |
@@ -224,33 +222,35 @@ After `idf.py build`, create a folder named `firmware-files` outside the build d
 | `build/partition_table/partition-table.bin` | `0x008000` |
 | `build/eos_lite.bin` | `0x010000` |
 
-Choose **Install firmware…** in Manager and select that folder, or use `python tools/eos_lite_manager.py -p COM9 firmware firmware-files`. Manager checks for all three files. The ESP-IDF build directory stores them in separate subdirectories.
-
 ### Flash layout
+
+The [partition file](partitions.csv) defines the physical offsets. Bank 0 in the Loader UI refers to the boot image. The physical partition named `bank0` also includes the first four BIOS slots.
 
 | Partition | Start | Size | Contents |
 | --- | --- | --- | --- |
+| `nvs` | `0x009000` | 24 KiB | Nonvolatile storage |
+| `phy_init` | `0x00F000` | 4 KiB | PHY data |
 | `factory` | `0x010000` | 1,536 KiB | C6 application |
-| `bank_meta` | `0x190000` | 64 KiB | Bank tables and settings |
-| `bank0` | `0x200000` | 2 MiB | 1 MiB for user banks followed by 1 MiB for Loader and kernel |
-| `stage` | `0x400000` | 2 MiB | Recovery in the first 1 MiB and saved traces in the final 64 KiB |
+| `bank_meta` | `0x190000` | 64 KiB | Bank tables, Loader settings and Recovery state |
+| `trace` | `0x1A0000` | 64 KiB | Saved traces |
+| `bank0` | `0x200000` | 2 MiB | Banks 1–4 in the first MiB, Loader at `0x300000` in the second |
+| `stage` | `0x400000` | 1 MiB | Writable recovery BIOS |
+| `more` | `0x500000` | 2 MiB | Banks 5–12 |
+| `rescue` | `0x700000` | 1 MiB | Recovery application installed through USB |
 
 ## Wiring
 
 | Signal | GPIO | 1.0–1.5 | 1.6 |
 |---|---:|---|---|
-| LAD0–3 | 0–3 | RN1, four individual 22 Ω series elements | Same |
-| LRESET# | 5 | LPC pin 5 | Same |
-| LCLK | 14 | LPC pin 1 | Same |
-| Onboard LED | 8 | Startup status and bank color | Same |
-| BOOT | 9 | Power-on bank selector after startup | Same |
 | D0 | 18 | Wire it to the D0 point, or ground the D0 point | Leave it unconnected |
 | LFRAME# | 4 | Optional | Required |
 | SERIRQ | 20 | Reserved | Reserved |
+| Recovery bridge | 22 | Optional, normally open | Optional, normally open |
 
-- GPIO20 reaches LPC pin 16 through the optional 22 Ω resistor R1. **Leave R1 unpopulated for r0.12.1.** Firmware leaves GPIO20 undriven. RN1 on LAD0–3 remains fitted.
-
-- The 1.6 switch isn't used. GPIO 17 can stay unconnected.
+- SERIRQ (pin 16 of the LPC header) is for research into a way for the board to signal the Xbox,
+  for example for wireless controllers. The firmware doesn't configure or drive GPIO 20. Leave
+  out its 22 Ω resistor. 1.0 to 1.3 consoles accept SERIRQ. 1.4 and 1.6 need a modification.
+- The carrier needs no 1.6 switch. Leave GPIO17 (RX) unconnected. The [Recovery pads](../PCB/README.md#recovery-bridge) connect GPIO22 to ground when closed.
 - A 1.6 needs an LPC rebuild that includes LFRAME# at pin 3 of the LPC header.
 - Don't connect D0 to LFRAME#. OpenXenium installs do that on a 1.6, but this board holds D0
   low all the time, which would block the bus.
@@ -286,17 +286,19 @@ Progress now outranks faults. The saved trace holds the fault details.
 | Cyan, then teal | Header reads, then startup-table reads |
 | Green | At least 100,000 reads served. The bank color follows. |
 | Lime | LAD never returned to `F` |
-| Red | Startup failed |
+| Red | Startup failure, or a brief warning when Recovery is requested without an installed image |
+| Rainbow | Recovery mode runs, or starts at the next power-on |
 | Off | The onboard BIOS runs, or Xbox software turned the LED off |
 
 No color confirms a boot.
 
 ## Saved traces
 
-The firmware saves up to four traces per power-on, in blank space at the end of the `stage`
-partition (0x5F0000). Nothing is erased. To read traces, disconnect the carrier from the
+The firmware saves up to four traces per power-on, in blank space of the `trace` partition
+(0x1A0000). Nothing is erased. Older traces at `0x5F0000` may be used for timing until new ones are available. They are outside the new trace log and may be overwritten by extended bank data. To read traces, disconnect the carrier from the
 console, connect USB, and open a serial monitor. Traces print every 5 seconds
-while the console is off. Saved trace reports are separate from the live Super I/O data stream.
+while the console is off. The board never prints while the console is on, because printing takes
+longer than a warm reset.
 
 `LFRAME#=never high` means that the console's LFRAME# signal doesn't reach GPIO 4. Check that
 wire first if a 1.6 doesn't boot.
@@ -305,12 +307,13 @@ The firmware saves traces only if USB is disconnected. Leave the console on for 
 
 ## Known limits
 
-- In the 11 ns post-pause replay, 1,496 of 1,500 reads succeeded. See [results](review/results.txt) for the other cases.
-- LFRAME# isn't sampled, so aborts by the console aren't detected.
-- The serial port and TSOP start have run only in simulation.
-- The first WAIT of a Super I/O read at `0x2E` or `0x2F` arrived up to three LCLKs late in the replay.
+- The supplied 11 ns post-pause replay lost four of 1,500 reads at scan wrap. See [validation](../docs/README.md#validation) for the other cases.
+- The service loop does not use LFRAME# for command detection or aborts. The startup check records whether the pin went high.
+- Darkone83 confirmed the firmware works as expected. Polled serial and TSOP handoff have no separate test results. For repeatable bridge checks, see the [Recovery test procedure](../docs/README.md#recovery-bridge-check).
+- If Loader hangs after its first command, use the five-second **BOOT** hold or the Recovery bridge at the next power-on.
+- The first WAIT of a Super I/O read at `0x2E` or `0x2F` comes up to three LCLKs late, which is the LPC limit.
   Serial port reads come up to two late. BIOS and bank reads didn't change.
 - The Xbox WAIT limit is unmeasured. WAIT is 31 LCLKs at most from SRAM in simulation. A flash
   miss that takes 1.2 µs makes it 70 LCLKs (2.1 µs), and one of 2.1 µs makes it 100 (3 µs).
-  512 KiB and 1 MiB banks haven't been tested on an Xbox.
+  Earlier Xbox tests covered 512 KiB and 1 MiB images in banks 5–12 on r0.14.1. Record the bank number and image size when repeating those checks.
 - The firmware updates the LED only when the bus has been quiet for about 2 ms.

@@ -30,7 +30,9 @@ typedef struct {
     attempt_t attempt[TRACE_ATTEMPTS];
     uint32_t bank;            // serving ID, last 0xEF, last 0xEE. Added in r0.8.0.
                               // Bit 24: LFRAME# was high at least once. Added in r0.10.0.
+                              // Bit 25: recovery mode. Added in r0.13.0.
     uint32_t reset_ms;        // length of the last reset. Added in r0.11.1.
+    uint32_t release_cycles;  // from the last reset release to the scan. Added in r0.13.1.
 } trace_t;
 _Static_assert(offsetof(evidence_t,event)==20 && offsetof(evidence_t,reject)==132 &&
                offsetof(evidence_t,skip)==168 && offsetof(evidence_t,jump)==200,"stream.S offsets");
@@ -39,5 +41,5 @@ _Static_assert(sizeof(trace_t)<=512 && sizeof(trace_t)%4==0,"one trace per 512-b
 extern trace_t trace;
 void trace_bench(uint16_t *cycles);
 void trace_scores(score_t score[4]);  // from r0.7.1 and r0.7.2 traces
-bool trace_save(void);    // append to the last 64 KiB of the stage partition
+bool trace_save(void);    // append to the trace partition
 void trace_print(void);

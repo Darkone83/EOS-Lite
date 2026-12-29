@@ -269,7 +269,7 @@ MKDIR "$(OutDir)XISO"
   </ImportGroup>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
-      <ErrorText>This project requires Team Resurgent's XDK Libs installed on this computer. Search for them on http://www.theusualplaces.co.uk.</ErrorText>
+      <ErrorText>Set RXDK_LIBS to the RXDK folder containing include, lib and bin. Include a trailing backslash and restart Visual Studio.</ErrorText>
     </PropertyGroup>
     <Error Condition="!Exists($(RXDK_LIBS))" Text="$([System.String]::Format('$(ErrorText)'))" />
   </Target>

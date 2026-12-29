@@ -1,3 +1,10 @@
+// Modified for EOS Lite Loader by Darkone83 | Release dated 2026-12-29
+// Adapted the PrometheOS DLC and update signer for the EOS Lite file layout.
+// PrometheOS portions by Team Resurgent and contributors, GNU GPL version 3.
+// The combined EOS Lite Loader program is distributed under GNU GPL
+// version 3, without warranty. See ../../3rd-party/GPL-3.0.txt.
+// See ../../3rd-party/README.md for source credits and notices.
+
 // EOS DLC / title-update metadata signer.
 // Adapted as a bounded, standalone EOS implementation from the PrometheOS
 // DLC/Update Signer algorithm. No XBE certificate rewrites or alternate-title

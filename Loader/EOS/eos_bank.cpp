@@ -20,8 +20,6 @@ struct EosBank {
     unsigned char auto_boot;
 };
 
-static const unsigned char k_ef[EOS_BANK_MAX] = { 0x1, 0x3, 0x4, 0x5, 0x6, EOS_EF_RECOVERY };
-static const char* const k_name[EOS_BANK_MAX] = { "EOS Lite Loader", "Bank 1", "Bank 2", "Bank 3", "Bank 4", "Recovery" };
 static EosBank s_banks[EOS_BANK_MAX];
 static int     s_ready = 0;
 static unsigned int s_crc[EOS_BANK_MAX];
@@ -33,6 +31,10 @@ static void forgetCrcs(void)
     for (i = 0; i < EOS_BANK_MAX; ++i) s_crcOk[i] = 0;
 }
 
+// The table's slot for a bank. Recovery is EOS_DESC_SLOTS.
+static int slotOf(int idx) { return Desc_ColorSlot(idx); }
+static int indexOf(int slot) { return slot == EOS_DESC_SLOTS ? Desc_Slots() + 1 : slot + 1; }
+
 static void copyName(char* dst, const char* src)
 {
     int i = 0;
@@ -40,31 +42,43 @@ static void copyName(char* dst, const char* src)
     dst[i] = 0;
 }
 
+static void defaultName(char* dst, int idx)
+{
+    if (idx == 0) { copyName(dst, "EOS Lite Loader"); return; }
+    if (Bank_IsRecovery(idx)) { copyName(dst, "Recovery"); return; }
+    copyName(dst, "Bank ");
+    if (idx > 9) { dst[5] = '1'; dst[6] = (char)('0' + idx - 10); dst[7] = 0; }
+    else { dst[5] = (char)('0' + idx); dst[6] = 0; }
+}
+
 void Bank_Refresh(void)
 {
     EosLayout lay;
-    int i, st;
+    int i, st, slot;
     Desc_Load(&lay);
     for (i = 0; i < EOS_BANK_MAX; ++i) {
-        s_banks[i].ef = k_ef[i];
         s_banks[i].occupied = 0;
         s_banks[i].size_code = EOS_BANK_SIZE_256K;
         s_banks[i].auto_boot = 0;
-        copyName(s_banks[i].name, k_name[i]);
+        s_banks[i].name[0] = 0;
     }
-    s_banks[0].occupied = 1;
-    for (i = 0; i < EOS_DESC_SLOTS; ++i) {
-        st = lay.slot[i].state;
-        if (st != EOS_SLOT_NATIVE && st != EOS_SLOT_ANCHOR) continue;
-        s_banks[i + 1].occupied = 1;
-        s_banks[i + 1].size_code = lay.slot[i].sizeCode;
-        s_banks[i + 1].auto_boot = (unsigned char)(lay.autoEf == k_ef[i + 1] ? 1 : 0);
-        if (lay.name[i][0]) copyName(s_banks[i + 1].name, lay.name[i]);
-    }
-    if (lay.recUsed) {
-        s_banks[5].occupied = 1;
-        s_banks[5].size_code = (unsigned char)lay.recSize;
-        if (lay.name[EOS_DESC_SLOTS][0]) copyName(s_banks[5].name, lay.name[EOS_DESC_SLOTS]);
+    for (i = 0; i < Bank_Count(); ++i) {
+        s_banks[i].ef = (unsigned char)(i ? Desc_AreaOf(slotOf(i)) : 0x1);
+        defaultName(s_banks[i].name, i);
+        if (i == 0) { s_banks[i].occupied = 1; continue; }
+        slot = slotOf(i);
+        if (slot == EOS_DESC_SLOTS) {
+            if (!lay.recUsed) continue;
+            s_banks[i].size_code = (unsigned char)lay.recSize;
+        }
+        else {
+            st = lay.slot[slot].state;
+            if (st != EOS_SLOT_NATIVE && st != EOS_SLOT_ANCHOR) continue;
+            s_banks[i].size_code = lay.slot[slot].sizeCode;
+            s_banks[i].auto_boot = (unsigned char)(lay.autoEf == s_banks[i].ef ? 1 : 0);
+        }
+        s_banks[i].occupied = 1;
+        if (lay.name[slot][0]) copyName(s_banks[i].name, lay.name[slot]);
     }
     s_ready = 1;
 }
@@ -72,7 +86,7 @@ void Bank_Refresh(void)
 static int okIdx(int idx)
 {
     if (!s_ready) Bank_Refresh();
-    return idx >= 0 && idx < EOS_BANK_MAX;
+    return idx >= 0 && idx < Bank_Count();
 }
 
 int Bank_Save(void)
@@ -82,9 +96,9 @@ int Bank_Save(void)
     if (!s_ready) Bank_Refresh();
     Desc_Load(&lay);
     lay.autoEf = 0;
-    for (i = 1; i < EOS_BANK_MAX; ++i) {
-        if (!s_banks[i].occupied) { lay.name[i - 1][0] = 0; continue; }
-        copyName(lay.name[i - 1], s_banks[i].name);
+    for (i = 1; i < Bank_Count(); ++i) {
+        if (!s_banks[i].occupied) { lay.name[slotOf(i)][0] = 0; continue; }
+        copyName(lay.name[slotOf(i)], s_banks[i].name);
         if (s_banks[i].auto_boot) lay.autoEf = s_banks[i].ef;
     }
     rc = Desc_Save(&lay);
@@ -92,18 +106,16 @@ int Bank_Save(void)
     return rc;
 }
 
-int Bank_Count(void) { return EOS_BANK_MAX; }
+int Bank_Count(void) { return Desc_Slots() + 2; }
+
+// XBOX-RGB knows 1 to 4 for banks and 5 for recovery. Banks 5 to 12 follow.
+int Bank_EventId(int idx) { return Bank_IsRecovery(idx) ? 5 : idx > 4 ? idx + 1 : idx; }
+
+int Bank_IsRecovery(int idx) { return idx == Desc_Slots() + 1; }
 
 const char* Bank_Name(int idx) { return okIdx(idx) ? s_banks[idx].name : ""; }
 
-int Bank_IndexForEf(unsigned char ef)
-{
-    int i;
-    for (i = 0; i < EOS_BANK_MAX; ++i) if (k_ef[i] == ef) return i;
-    return -1;
-}
-
-unsigned char Bank_Ef(int idx) { return (idx >= 0 && idx < EOS_BANK_MAX) ? k_ef[idx] : 0x1; }
+unsigned char Bank_Ef(int idx) { return okIdx(idx) ? s_banks[idx].ef : 0x1; }
 
 void Bank_SetName(int idx, const char* name)
 {
@@ -120,7 +132,7 @@ void Bank_SetAutoBoot(int idx, int enabled)
 {
     int i;
     if (!okIdx(idx)) return;
-    if (enabled && (!s_banks[idx].occupied || idx < 1 || idx > EOS_DESC_SLOTS)) return;
+    if (enabled && (!s_banks[idx].occupied || idx < 1 || Bank_IsRecovery(idx))) return;
     if (enabled) for (i = 0; i < EOS_BANK_MAX; ++i) s_banks[i].auto_boot = 0;
     s_banks[idx].auto_boot = (unsigned char)(enabled ? 1 : 0);
 }
@@ -128,7 +140,7 @@ void Bank_SetAutoBoot(int idx, int enabled)
 int Bank_AutoBootIndex(void)
 {
     int i;
-    for (i = 1; i <= EOS_DESC_SLOTS; ++i) if (Bank_IsAutoBoot(i)) return i;
+    for (i = 1; i <= Desc_Slots(); ++i) if (Bank_IsAutoBoot(i)) return i;
     return -1;
 }
 
@@ -138,14 +150,14 @@ int Bank_IsLocked(int idx) { return Bank_IsBoot(idx); }
 int Bank_LaunchCount(void)
 {
     int i, n = 0;
-    for (i = 1; i < EOS_BANK_MAX; ++i) if (Bank_Occupied(i)) ++n;
+    for (i = 1; i < Bank_Count(); ++i) if (Bank_Occupied(i)) ++n;
     return n;
 }
 
 int Bank_LaunchIndex(int n)
 {
     int i;
-    for (i = 1; i < EOS_BANK_MAX; ++i) if (Bank_Occupied(i) && n-- == 0) return i;
+    for (i = 1; i < Bank_Count(); ++i) if (Bank_Occupied(i) && n-- == 0) return i;
     return -1;
 }
 
@@ -160,7 +172,7 @@ static void freeSlots(EosLayout* lay, int slot)
     }
     lay->name[slot][0] = 0;
     lay->color[slot] = 0xFFFFFFu;
-    if (lay->autoEf == 0x3 + slot) lay->autoEf = 0;
+    if (lay->autoEf == Desc_AreaOf(slot)) lay->autoEf = 0;
 }
 
 static void useSlots(EosLayout* lay, int slot, int code)
@@ -171,39 +183,50 @@ static void useSlots(EosLayout* lay, int slot, int code)
     for (k = 1; k < Desc_SlotsFor(code); ++k) lay->slot[slot + k].state = EOS_SLOT_SHADOW;
 }
 
-// First free place for a 512 KiB or 1 MiB BIOS. If two free slots are not a
-// pair, move the 256 KiB bank that is in the way. -1 = no room.
-static int findRoom(EosLayout* lay, int code, int* rc)
+static int isFree(const EosLayout* lay, int at, int count)
 {
-    int need = Desc_SlotsFor(code), at, k, ok, a = -1, b = -1, from;
+    int k;
+    for (k = at; k < at + count; ++k) if (lay->slot[k].state != EOS_SLOT_FREE) return 0;
+    return 1;
+}
+
+// Place for a 512 KiB or 1 MiB BIOS: at the chosen slot, or else the first free
+// one. If the free slots are not a pair, move a 256 KiB bank that is in the way.
+// It stays in its group, so one page of the table changes. -1 = no room.
+static int findRoom(EosLayout* lay, int code, int wanted, int* rc)
+{
+    int need = Desc_SlotsFor(code), at, to, from, first, last;
     unsigned int color;
     char name[EOS_BANK_NAMELEN];
     int autoOn;
 
+    *rc = EOS_BANK_OK;
+    if (isFree(lay, wanted - wanted % need, need)) return wanted - wanted % need;
+    for (at = 0; at < Desc_Slots(); at += need) if (isFree(lay, at, need)) return at;
     *rc = EOS_BANK_ERR_SPACE;
-    for (at = 0; at < EOS_DESC_SLOTS; at += need) {
-        ok = 1;
-        for (k = at; k < at + need; ++k) if (lay->slot[k].state != EOS_SLOT_FREE) ok = 0;
-        if (ok) { *rc = EOS_BANK_OK; return at; }
+    if (need != 2) return -1;
+    for (at = 0; at < Desc_Slots(); at += 2) {
+        // Here, at most one half of any pair is free.
+        if (lay->slot[at].state != EOS_SLOT_FREE && lay->slot[at + 1].state != EOS_SLOT_FREE) continue;
+        from = lay->slot[at].state == EOS_SLOT_FREE ? at + 1 : at;
+        first = at < EOS_DESC_FIRST ? 0 : EOS_DESC_FIRST;
+        last = at < EOS_DESC_FIRST ? EOS_DESC_FIRST : EOS_DESC_SLOTS;
+        for (to = first; to < last && (to / 2 == at / 2 || lay->slot[to].state != EOS_SLOT_FREE); ++to) {}
+        if (to == last) continue;
+        *rc = Flash_CopyBank(Desc_AreaOf(from), Desc_AreaOf(to));
+        if (*rc != EOS_FLASH_OK) return -1;
+        color = lay->color[from];
+        copyName(name, lay->name[from]);
+        autoOn = lay->autoEf == Desc_AreaOf(from);
+        freeSlots(lay, from);
+        useSlots(lay, to, EOS_SZC_256K);
+        lay->color[to] = color;
+        copyName(lay->name[to], name);
+        if (autoOn) lay->autoEf = Desc_AreaOf(to);
+        *rc = Desc_Save(lay);
+        return *rc == EOS_FLASH_OK ? at : -1;
     }
-    if (need != 2 || Desc_FreeSlots(lay) < 2) return -1;
-    for (k = 0; k < EOS_DESC_SLOTS; ++k) {
-        if (lay->slot[k].state != EOS_SLOT_FREE) continue;
-        if (a < 0) a = k; else b = k;
-    }
-    from = a ^ 1;                       // the other half of the first free slot's pair
-    *rc = Flash_CopyBank(0x3 + from, 0x3 + b);
-    if (*rc != EOS_FLASH_OK) return -1;
-    color = lay->color[from];
-    copyName(name, lay->name[from]);
-    autoOn = lay->autoEf == 0x3 + from;
-    freeSlots(lay, from);
-    useSlots(lay, b, EOS_SZC_256K);
-    lay->color[b] = color;
-    copyName(lay->name[b], name);
-    if (autoOn) lay->autoEf = 0x3 + b;
-    *rc = Desc_Save(lay);
-    return *rc == EOS_FLASH_OK ? (a & 2) : -1;
+    return -1;
 }
 
 static EosLayout s_unlisted;
@@ -219,7 +242,9 @@ static void copyText(char* dst, const char* src)
 
 int Bank_Flash(int idx, const unsigned char* data, int len, const char* name, int* outIdx)
 {
-    static const unsigned int k_color[5] = { 0x0040FF, 0x30FF00, 0xFFD000, 0xFF00E0, 0xFF6000 };
+    // Recovery is the last one.
+    static const unsigned int k_color[EOS_DESC_SLOTS + 1] = { 0x0040FF, 0x30FF00, 0xFFD000, 0xFF00E0,
+        0x00C0FF, 0xA855F7, 0x00FFC0, 0xFF3080, 0x0040FF, 0x30FF00, 0xFFD000, 0xFF00E0, 0xFF6000 };
     EosLayout lay;
     int code, slot, i, same, any, rc, wasUsed;
     unsigned int color;
@@ -241,16 +266,15 @@ int Bank_Flash(int idx, const unsigned char* data, int len, const char* name, in
     code = len == Bank_Bytes(0) ? 0 : len == Bank_Bytes(1) ? 1 : 2;
 
     Desc_Load(&lay);
-    if (Bank_Ef(idx) == EOS_EF_RECOVERY) {
-        slot = EOS_DESC_SLOTS;
+    slot = slotOf(idx);
+    if (slot == EOS_DESC_SLOTS) {
         wasUsed = lay.recUsed;
         color = lay.color[slot];
         lay.recUsed = 0;
     }
     else {
-        slot = idx - 1;
         if (code) {
-            slot = findRoom(&lay, code, &rc);
+            slot = findRoom(&lay, code, slot, &rc);
             if (slot < 0) return rc;
         }
         else if (lay.slot[slot].state == EOS_SLOT_ANCHOR || lay.slot[slot].state == EOS_SLOT_SHADOW)
@@ -259,14 +283,14 @@ int Bank_Flash(int idx, const unsigned char* data, int len, const char* name, in
         color = lay.color[slot];
         i = lay.autoEf;
         if (wasUsed) freeSlots(&lay, slot);
-        if (i == 0x3 + slot) lay.autoEf = i;        // replacing a bank keeps auto-boot
+        if (i == Desc_AreaOf(slot)) lay.autoEf = i;        // replacing a bank keeps auto-boot
     }
     forgetCrcs();
     // Never leave a half-written bank in the list. The old one stays listed until
     // the new data has arrived.
     s_unlisted = lay;
-    if (s_unlisted.autoEf == 0x3 + slot) s_unlisted.autoEf = 0;
-    rc = Flash_WriteImage(slot == EOS_DESC_SLOTS ? EOS_EF_RECOVERY : 0x3 + slot, data, len, wasUsed ? unlist : 0);
+    if (s_unlisted.autoEf == Desc_AreaOf(slot)) s_unlisted.autoEf = 0;
+    rc = Flash_WriteImage(Desc_AreaOf(slot), data, len, wasUsed ? unlist : 0);
     if (rc != EOS_FLASH_OK) {
         // Keep the message, because these commands replace it.
         copyText(s_failed, Bank_Error(rc));
@@ -282,7 +306,7 @@ int Bank_Flash(int idx, const unsigned char* data, int len, const char* name, in
     rc = Desc_Save(&lay);
     Flash_Prepare(0x1);                 // the transfer used the loader's SRAM copy
     Bank_Refresh();
-    if (outIdx) *outIdx = slot + 1;
+    if (outIdx) *outIdx = indexOf(slot);
     return rc;
 }
 
@@ -293,8 +317,8 @@ int Bank_Delete(int idx)
     forgetCrcs();
     if (!okIdx(idx) || Bank_IsLocked(idx)) return EOS_BANK_ERR_LOCKED;
     Desc_Load(&lay);
-    slot = idx - 1;
-    if (Bank_Ef(idx) == EOS_EF_RECOVERY) {
+    slot = slotOf(idx);
+    if (slot == EOS_DESC_SLOTS) {
         if (!lay.recUsed) return EOS_BANK_ERR_EMPTY;
         code = lay.recSize;
         lay.recUsed = 0;
@@ -311,7 +335,7 @@ int Bank_Delete(int idx)
     rc = Desc_Save(&lay);
     Bank_Refresh();
     if (rc != EOS_FLASH_OK) return rc;
-    return Flash_EraseRange(slot == EOS_DESC_SLOTS ? EOS_EF_RECOVERY : 0x3 + slot, Bank_Bytes(code));
+    return Flash_EraseRange(Desc_AreaOf(slot), Bank_Bytes(code));
 }
 
 unsigned int Bank_Crc(int idx)

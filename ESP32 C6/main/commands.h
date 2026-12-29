@@ -21,8 +21,17 @@ enum {
     REG_ID=0x30,              // 'E', 'L', protocol, version (3 bytes)
     REG_ACTIVE=0x37,          // * bank ID that serves reads
     REG_TRANSFER=0x38,        // 2: OP_STAGE and later are available. 3: OP_CRC too.
-    REG_RESET=0x39            // esp_reset_reason() of the board
+                              // 4: ID_LOADER can be written, and the next two exist.
+                              // 5: banks 5 to 12, and page 1 of ID_TABLE.
+    REG_RESET=0x39,           // esp_reset_reason() of the board
+    REG_RECOVERY=0x3a,        // recovery mode, see publish() in recovery.c
+    REG_NEXT=0x3b,            // what the next reset starts, see NEXT_
+    // Banks 5 to 12 share ID_MORE. REG_MORE says which one a command means: 0 for
+    // bank 5 to 7 for bank 12. OP_SYNC also makes 0xEF value 0xE serve that bank.
+    REG_MORE=0x3c,
+    REG_MORE_SERVED=0x3d      // the one that 0xE serves
 };
+enum { NEXT_NORMAL=1, NEXT_RECOVERY=2 };
 enum {
     OP_ERASE=0, OP_PROGRAM=1, OP_READ=2, OP_SYNC=3,
     // To write a bank: stage up to 256 KiB in SRAM, a page at a time, then commit

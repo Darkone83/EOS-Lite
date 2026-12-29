@@ -63,7 +63,10 @@ int Firmware_BackupBank(int bankIdx, char* outPath, int outLen)
         p = path;
         p = appStr(p, FW_DIR "\\fw_");
         p = appName(p, Bank_Name(bankIdx));
-        *p++ = '_'; p = appHex1(p, ef & 0x0F);
+        // The number for 0xEF, or the bank number for banks 5 to 12, such as B12.
+        *p++ = '_';
+        if (ef < EOS_AREA_MORE) p = appHex1(p, ef);
+        else { *p++ = 'B'; p = app2(p, bankIdx); }
         *p++ = '_'; p = appStr(p, sizeTag(code));
         *p++ = '_'; p = app2(p, n);
         p = appStr(p, ".bin");

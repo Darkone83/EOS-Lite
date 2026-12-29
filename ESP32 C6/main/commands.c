@@ -1,18 +1,19 @@
 #include <string.h>
 #include "banks.h"
 #include "commands.h"
+#include "recovery.h"
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_system.h"
 
-enum { VERSION_MAJOR=0, VERSION_MINOR=12, VERSION_PATCH=1 };
+enum { VERSION_MAJOR=0, VERSION_MINOR=14, VERSION_PATCH=3 };
 enum { PAGE=256, BLOCK=65536, STAGE=4*BLOCK };
 
 void commands_start(void)
 {
     const uint8_t id[]={'E','L',1,VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH};
     memcpy(bus_ctl.reg+REG_ID,id,sizeof id);
-    bus_ctl.reg[REG_TRANSFER]=3;
+    bus_ctl.reg[REG_TRANSFER]=5;
     bus_ctl.reg[REG_RESET]=esp_reset_reason();
 }
 bool commands_pending(void) { return bus_ctl.reg[REG_STATUS]==STATUS_BUSY; }
@@ -60,9 +61,11 @@ static uint8_t commit(const area_t *a,uint32_t at,const uint8_t *from)
 static uint8_t flash_crc(unsigned id)
 {
     static uint8_t part[1024];
-    const uint32_t bytes=bus_ctl.table[id].base ? bus_ctl.table[id].mask+1 : 0;
+    uint32_t bytes=bus_ctl.table[id].base ? bus_ctl.table[id].mask+1 : 0;
     uint32_t crc=0;
     area_t a;
+    if(id==ID_LOADER) bytes=1<<20;
+    if(id==ID_MORE) bytes=banks_more_bytes();
     if(!bytes || !banks_area(id,false,&a) || bytes>a.bytes) return ERR_ARGUMENT;
     for(uint32_t k=0;k<bytes;k+=sizeof part){
         if(esp_partition_read(a.part,a.offset+k,part,sizeof part)!=ESP_OK) return ERR_READ;
@@ -91,15 +94,15 @@ static uint8_t run(uint8_t *page)
         return ERR_NONE;
     }
     if(id==ID_TABLE){
-        if(at) return ERR_ARGUMENT;
+        if(at>PAGE) return ERR_ARGUMENT;
         if(op==OP_READ){
-            banks_table_read(page);
+            if(!banks_table_read(at/PAGE,page)) return ERR_ARGUMENT;
             put_crc(esp_rom_crc32_le(0,page,PAGE));
             return ERR_NONE;
         }
         // A new table replaces the old one only after it is stored, so there is
         // nothing to erase first.
-        if(op==OP_PROGRAM) return banks_table_write(page) ? ERR_NONE : ERR_TABLE;
+        if(op==OP_PROGRAM) return banks_table_write(at/PAGE,page) ? ERR_NONE : ERR_TABLE;
         return op==OP_ERASE ? ERR_NONE : ERR_ARGUMENT;
     }
     area_t a;
@@ -115,7 +118,9 @@ static uint8_t run(uint8_t *page)
     case OP_COMMIT: {
         const uint8_t *from=banks_stage()+at%STAGE/BLOCK*BLOCK;
         if(bus_ctl.reg[REG_CHECK] && esp_rom_crc32_le(0,from,BLOCK)!=get_crc()) return ERR_CRC;
-        return commit(&a,at,from);
+        const uint8_t e=commit(&a,at,from);
+        if(!e && id==ID_LOADER && !at && banks_loader_written()) recovery_repaired();
+        return e;
     }
     case OP_LOAD:
         if(a.bytes-at<STAGE) return ERR_ARGUMENT;
@@ -124,7 +129,9 @@ static uint8_t run(uint8_t *page)
         const uint32_t from=bus_ctl.reg[REG_BLOCK] ? at/BLOCK*BLOCK : 0;
         uint32_t bytes=bus_ctl.reg[REG_BLOCK] ? BLOCK : 4*BLOCK;
         if(bytes>a.bytes-from) bytes=a.bytes-from;
-        return esp_partition_erase_range(a.part,a.offset+from,bytes)==ESP_OK ? ERR_NONE : ERR_ERASE;
+        const bool ok=esp_partition_erase_range(a.part,a.offset+from,bytes)==ESP_OK;
+        if(id==ID_LOADER) banks_loader_written();
+        return ok ? ERR_NONE : ERR_ERASE;
     }
     default: return ERR_ARGUMENT;
     }
@@ -132,6 +139,7 @@ static uint8_t run(uint8_t *page)
 
 void commands_run(void)
 {
+    recovery_alive();
     uint8_t error=ERR_NONE;
     if(bus_ctl.index==REG_RELOAD) banks_refresh();
     else error=run(bus_ctl.page);

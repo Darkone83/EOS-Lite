@@ -1,3 +1,10 @@
+// Modified for EOS Lite Loader by Darkone83 | Release dated 2026-12-29
+// Defined the Loader interface for the hddVscUnlocker adaptation.
+// PrometheOS portions by Team Resurgent and contributors, GNU GPL version 3.
+// The combined EOS Lite Loader program is distributed under GNU GPL
+// version 3, without warranty. See ../../3rd-party/GPL-3.0.txt.
+// See ../../3rd-party/README.md for source credits and notices.
+
 #pragma once
 #pragma once
 // eos_vsc.h -- vendor-specific HDD credential recovery for EOS Loader.

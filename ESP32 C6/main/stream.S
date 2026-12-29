@@ -1,4 +1,4 @@
-/* EOS Lite r0.12.1. LPC memory reads, Xenium registers 0xEE and 0xEF, EOS
+/* EOS Lite r0.14.3. LPC memory reads, Xenium registers 0xEE and 0xEF, EOS
  * command registers 0xEC and 0xED, and a Super I/O with one serial port at 0x2E,
  * 0x2F, and 0x3F8 to 0x3FF. The CPU alone serves them all.
  * No PARLIO and no DMA.

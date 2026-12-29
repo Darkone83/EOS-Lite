@@ -17,10 +17,20 @@
 #define OFF_RECRGB  0x49
 #define OFF_NAME    0x50
 #define OFF_AUTO    0xA0
+#define OFF_HASMORE 0xA1    // set by the board
+#define SLOTS_1     EOS_DESC_FIRST
+#define SLOTS_2     (EOS_DESC_SLOTS - EOS_DESC_FIRST)
+
+// Second page
+#define MORE_SEQ    0x08    // set by the board, 4 bytes
+#define MORE_SLOT   0x0C    // 8 x 8 bytes: state, size code, and color
+#define MORE_NAME   0x4C
 #define SLOT_BYTES  0x40000u
 
 static unsigned char s_page[256];       // last table read, so unknown fields survive
-static int s_cached = 0;                // 1 = s_page matches the board
+static unsigned char s_more[256];       // the second page
+static int s_cached = 0;                // 1 = both match the board
+static int s_slots = 0;                 // 4 or 12. Decided once, because it numbers the banks.
 
 static int tag(const unsigned char* p, const char* s)
 {
@@ -43,6 +53,30 @@ static void putRgb(unsigned char* p, unsigned int v)
     p[2] = (unsigned char)v;
 }
 
+int Desc_Slots(void) { return s_slots ? s_slots : SLOTS_1; }
+
+int Desc_AreaOf(int slot)
+{
+    if (slot >= EOS_DESC_SLOTS) return EOS_EF_RECOVERY;
+    return slot < SLOTS_1 ? 0x3 + slot : EOS_AREA_MORE + slot - SLOTS_1;
+}
+
+// Read both pages. Boards with an old partition table refuse the second one.
+static int readPages(void)
+{
+    int rc;
+    if (Flash_ReadPage(EOS_BANK_TABLE, 0, s_page) != EOS_FLASH_OK) return 0;
+    if (s_slots == SLOTS_1) return 1;
+    rc = Flash_CanMore() ? Flash_ReadPage(EOS_BANK_TABLE, 1, s_more) : EOS_FLASH_REFUSED;
+    if (rc == EOS_FLASH_OK && tag(s_more, "EOSX") && s_more[4] == 1 && s_more[5] == SLOTS_2) {
+        s_slots = EOS_DESC_SLOTS;
+        return 1;
+    }
+    if (s_slots || (rc != EOS_FLASH_OK && rc != EOS_FLASH_REFUSED)) return 0;    // try again later
+    s_slots = SLOTS_1;
+    return 1;
+}
+
 void Desc_InitEmpty(EosLayout* lay)
 {
     int i;
@@ -62,6 +96,14 @@ void Desc_InitEmpty(EosLayout* lay)
     }
 }
 
+// Recovery's name is in the first page, after bank 4.
+static unsigned char* nameAt(unsigned char* first, unsigned char* second, int slot, int k)
+{
+    if (slot == EOS_DESC_SLOTS) slot = SLOTS_1;
+    else if (slot >= SLOTS_1) return second + MORE_NAME + (slot - SLOTS_1) * 16 + k;
+    return first + OFF_NAME + slot * 16 + k;
+}
+
 int Desc_Load(EosLayout* out)
 {
     int i, k;
@@ -70,22 +112,29 @@ int Desc_Load(EosLayout* out)
     Desc_InitEmpty(out);
     // Only this loader changes the table while it runs, so one read is enough.
     if (!s_cached) {
-        if (Flash_ReadPage(EOS_BANK_TABLE, 0, s_page) != EOS_FLASH_OK) return 0;
+        if (!readPages()) return 0;
         s_cached = 1;
     }
-    if (!tag(s_page, "EOSB") || s_page[4] != 1 || s_page[5] != EOS_DESC_SLOTS ||
+    if (!tag(s_page, "EOSB") || s_page[4] != 1 || s_page[5] != SLOTS_1 ||
         !tag(s_page + OFF_LITE, "LITE") || s_page[OFF_LITEVER] != 1) return 0;
 
-    for (i = 0; i < EOS_DESC_SLOTS; ++i) {
+    for (i = 0; i < SLOTS_1; ++i) {
         e = s_page + OFF_SLOT + i * 8;
         out->slot[i].state = (unsigned char)(e[0] & 3);
         out->slot[i].sizeCode = (unsigned char)(e[1] > 2 ? 0 : e[1]);
         out->slot[i].physBase = e[4] | ((unsigned int)e[5] << 8) | ((unsigned int)e[6] << 16);
         out->color[i] = getRgb(s_page + OFF_RGB + i * 3);
     }
+    for (; i < Desc_Slots(); ++i) {
+        e = s_more + MORE_SLOT + (i - SLOTS_1) * 8;
+        out->slot[i].state = (unsigned char)(e[0] & 3);
+        out->slot[i].sizeCode = (unsigned char)(e[1] > 2 ? 0 : e[1]);
+        out->slot[i].physBase = (unsigned int)(i - SLOTS_1) * SLOT_BYTES;
+        out->color[i] = getRgb(e + 2);
+    }
     out->color[EOS_DESC_SLOTS] = getRgb(s_page + OFF_RECRGB);
     for (i = 0; i <= EOS_DESC_SLOTS; ++i) {
-        for (k = 0; k < EOS_NAME_CHARS; ++k) out->name[i][k] = (char)s_page[OFF_NAME + i * 16 + k];
+        for (k = 0; k < EOS_NAME_CHARS; ++k) out->name[i][k] = (char)*nameAt(s_page, s_more, i, k);
         out->name[i][EOS_NAME_CHARS] = 0;
     }
     out->recUsed = s_page[OFF_RECUSED] ? 1 : 0;
@@ -96,20 +145,43 @@ int Desc_Load(EosLayout* out)
     return 1;
 }
 
+// 1 if two pages differ in something that the board doesn't set itself.
+static int differs(int page, const unsigned char* a, const unsigned char* b)
+{
+    int i;
+    for (i = 0; i < 252; ++i) {
+        if (a[i] == b[i]) continue;
+        if (page ? i >= MORE_SEQ && i < MORE_SEQ + 4 : (i >= 0x4C && i <= 0x4F) || i == OFF_HASMORE) continue;
+        return 1;
+    }
+    return 0;
+}
+
+static int writePage(int page, const unsigned char* data, unsigned char* cache)
+{
+    int rc = Flash_ProgramPage(EOS_BANK_TABLE, page, data);
+    if (rc == EOS_FLASH_OK) rc = Flash_ReadPage(EOS_BANK_TABLE, page, cache);
+    if (rc != EOS_FLASH_OK) return rc;
+    return differs(page, data, cache) ? EOS_FLASH_VERIFY : EOS_FLASH_OK;
+}
+
 int Desc_Save(const EosLayout* lay)
 {
-    unsigned char pg[256];
+    unsigned char pg[256], more[256];
     unsigned char* e;
-    int i, k, rc, keep;
+    int i, k, rc = EOS_FLASH_OK, keep, second;
     unsigned int base;
 
+    // If the last read failed, lay doesn't have the board's banks in it. Saving it
+    // would lose them.
+    if (!s_cached) return EOS_FLASH_TIMEOUT;
     // Keep fields that this version doesn't know about.
-    keep = s_cached && tag(s_page, "EOSB") && tag(s_page + OFF_LITE, "LITE");
-    for (i = 0; i < 256; ++i) pg[i] = keep ? s_page[i] : 0;
+    keep = tag(s_page, "EOSB") && tag(s_page + OFF_LITE, "LITE");
+    for (i = 0; i < 256; ++i) { pg[i] = keep ? s_page[i] : 0; more[i] = s_more[i]; }
     putTag(pg, "EOSB");
     pg[4] = 1;
-    pg[5] = EOS_DESC_SLOTS;
-    for (i = 0; i < EOS_DESC_SLOTS; ++i) {
+    pg[5] = SLOTS_1;
+    for (i = 0; i < SLOTS_1; ++i) {
         e = pg + OFF_SLOT + i * 8;
         for (k = 0; k < 8; ++k) e[k] = 0;
         e[0] = lay->slot[i].state;
@@ -122,6 +194,13 @@ int Desc_Save(const EosLayout* lay)
         }
         putRgb(pg + OFF_RGB + i * 3, lay->color[i]);
     }
+    second = Desc_Slots() > SLOTS_1;
+    for (i = SLOTS_1; second && i < EOS_DESC_SLOTS; ++i) {
+        e = more + MORE_SLOT + (i - SLOTS_1) * 8;
+        e[0] = lay->slot[i].state;
+        e[1] = (unsigned char)(lay->slot[i].state == EOS_SLOT_ANCHOR ? lay->slot[i].sizeCode : 0);
+        putRgb(e + 2, lay->color[i]);
+    }
     putTag(pg + OFF_COLR, "COLR");
     putTag(pg + OFF_LITE, "LITE");
     pg[OFF_LITEVER] = 1;
@@ -132,21 +211,18 @@ int Desc_Save(const EosLayout* lay)
     putRgb(pg + OFF_RECRGB, lay->color[EOS_DESC_SLOTS]);
     pg[OFF_AUTO] = (unsigned char)lay->autoEf;
     for (i = 0; i <= EOS_DESC_SLOTS; ++i) {
-        for (k = 0; k < EOS_NAME_CHARS && lay->name[i][k]; ++k)
-            pg[OFF_NAME + i * 16 + k] = (unsigned char)lay->name[i][k];
-        for (; k < EOS_NAME_CHARS; ++k) pg[OFF_NAME + i * 16 + k] = 0;
+        for (k = 0; k < EOS_NAME_CHARS && lay->name[i][k]; ++k) *nameAt(pg, more, i, k) = (unsigned char)lay->name[i][k];
+        for (; k < EOS_NAME_CHARS; ++k) *nameAt(pg, more, i, k) = 0;
     }
 
-    s_cached = 0;                           // read it back next time
-    rc = Flash_ProgramPage(EOS_BANK_TABLE, 0, pg);
-    if (rc != EOS_FLASH_OK) return rc;
-    rc = Flash_ReadPage(EOS_BANK_TABLE, 0, s_page);
-    if (rc != EOS_FLASH_OK) return rc;
-    // The board sets the sequence number and checksum itself.
-    for (i = 0; i < 252; ++i)
-        if (s_page[i] != pg[i] && (i < 0x4C || i > 0x4F)) return EOS_FLASH_VERIFY;
-    s_cached = 1;
-    return EOS_FLASH_OK;
+    // The board stores the second page only if it has a first one. Each write
+    // replaces the whole table safely, so write only what changed.
+    second = second && differs(1, more, s_more);
+    s_cached = 0;                           // read it again if a write fails
+    if (!keep || differs(0, pg, s_page)) rc = writePage(0, pg, s_page);
+    if (rc == EOS_FLASH_OK && second) rc = writePage(1, more, s_more);
+    if (rc == EOS_FLASH_OK) s_cached = 1;
+    return rc;
 }
 
 int Desc_SlotsFor(int sizeCode)
@@ -159,7 +235,7 @@ int Desc_SlotsFor(int sizeCode)
 int Desc_FreeSlots(const EosLayout* lay)
 {
     int i, n = 0;
-    for (i = 0; i < EOS_DESC_SLOTS; ++i)
+    for (i = 0; i < Desc_Slots(); ++i)
         if (lay->slot[i].state == EOS_SLOT_FREE) ++n;
     return n;
 }
@@ -187,10 +263,8 @@ const char* const Eos_LedPaletteName[EOS_LED_PALETTE_N] = {
 
 int Desc_ColorSlot(int idx)
 {
-    unsigned char ef = Bank_Ef(idx);
-    if (ef >= 0x3 && ef <= 0x6) return (int)(ef - 0x3);
-    if (ef == EOS_EF_RECOVERY) return EOS_DESC_SLOTS;
-    return -1;
+    if (idx < 1 || idx >= Bank_Count()) return -1;
+    return idx <= Desc_Slots() ? idx - 1 : EOS_DESC_SLOTS;
 }
 
 unsigned int Desc_GetColor(int idx)

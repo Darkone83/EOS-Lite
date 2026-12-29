@@ -5,12 +5,14 @@
 #include "trace.h"
 #include "banks.h"
 #include "commands.h"
+#include "recovery.h"
 #include "serial.h"
 #include "esp_timer.h"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_cpu.h"
 #include "esp_rom_gpio.h"
+#include "esp_rom_sys.h"
 #include "hal/dedic_gpio_cpu_ll.h"
 #include "soc/gpio_pins.h"
 #include "soc/gpio_reg.h"
@@ -18,7 +20,7 @@
 #include "soc/gpio_sig_map.h"
 #include "soc/soc.h"
 
-enum { LFRAME=4, D0=18 };
+enum { LFRAME=4, BRIDGE=22, D0=18 };
 enum { RESET_ASSERTED=1u<<3, HELD_CYCLES=160000*20 };
 #define RESTART (UINT32_C(1)<<31)
 
@@ -39,9 +41,12 @@ extern uint32_t consume(evidence_t *evidence,completed_t *records,
                         bus_ctl_t *ctl,uint32_t mode);
 static uint32_t mode;
 static uint8_t order[4];    // reply settings, best first
+static bool proven;         // the first one has worked before
 static bool was_held;
 static int64_t held_since;
 static bool powered_down;      // this reset is long, and the power-on bank is ready
+static bool reset_handled;     // the warm part of this reset is done
+static uint32_t served_before; // replies up to the last reset
 
 enum { WORKED=50000 };         // replies that show that a setting works
 // A power-down stops LCLK. EOS uses 150 ms alone to tell it from a warm reset.
@@ -57,6 +62,21 @@ void transport_hold_d0(bool hold)
 {
     REG_WRITE(GPIO_OUT_W1TC_REG,1u<<D0);
     REG_WRITE(hold ? GPIO_ENABLE_W1TS_REG : GPIO_ENABLE_W1TC_REG,1u<<D0);
+}
+
+// Recovery bridge: a solder bridge from GPIO 22 to ground. It isn't a strapping
+// pin, so it can be grounded at power-on. GPIO 17 is serial RX on the carrier.
+void transport_bridge_init(void)
+{
+    const gpio_config_t pin={.pin_bit_mask=1ull<<BRIDGE,.mode=GPIO_MODE_INPUT,.pull_up_en=GPIO_PULLUP_ENABLE};
+    gpio_config(&pin);
+    esp_rom_delay_us(100);            // the weak pull-up has to charge the trace
+}
+bool IRAM_ATTR transport_bridge(void)
+{
+    // Every sample must be low, so noise on an open pin can't start recovery.
+    for(unsigned i=0;i<64;i++) if(REG_READ(GPIO_IN_REG)>>BRIDGE&1) return false;
+    return true;
 }
 
 bool transport_stock(void) { return stock; }
@@ -76,7 +96,7 @@ static bool stock_wanted(void)
 }
 
 // Do this while reset is still held, so that the scan starts in time.
-static void check_power_down(void)
+static void IRAM_ATTR check_power_down(void)
 {
     const int64_t held=esp_timer_get_time()-held_since;
     if(powered_down || !trace.releases || held<POWER_DOWN_US ||
@@ -85,11 +105,26 @@ static void check_power_down(void)
     stock=false;
     bus_ctl.reg[REG_STOCK]=0;
     serial_powerup();
-    banks_select_boot();
+    if(reset_handled) recovery_undo_reset();
+    banks_power_on();
     transport_hold_d0(!stock_wanted());
 }
 
-static void begin_attempt(void)
+// Do this while reset is held too. It can copy a kernel, which takes up to 10 ms.
+static void warm_reset(void)
+{
+    if(reset_handled || stock || (!trace.releases && !trace.served)) return;
+    reset_handled=true;
+    const uint8_t start=recovery_reset(trace.served-served_before);
+    const uint8_t id=bus_ctl.active;
+    // The boot kernel of a loader selects 2 and 10 to read its parts. If it
+    // stopped there, go back to its start.
+    if(start==START_CHOOSE) banks_select_boot();
+    else if(start!=START_SAME) banks_restart(start);
+    else if(id==ID_XBE || (id==ID_XENIUM_RECOVERY && bus_ctl.table[ID_XBE].base)) banks_restart(ID_BOOT);
+}
+
+static void IRAM_ATTR begin_attempt(void)
 {
     // Keep a setting that worked, or that has not been tried yet.
     attempt_t *a=trace.attempt;
@@ -97,8 +132,12 @@ static void begin_attempt(void)
         const uint32_t served=a[(trace.attempts-1)%TRACE_ATTEMPTS].served;
         if(!served || served>=WORKED) return;
     }
+    // The console can give up after three attempts, and it can lose one for other
+    // reasons than timing. So try a setting that has worked before twice, and
+    // then again after each other one.
     const unsigned n=trace.attempts++;
-    trace.early=CONFIG_EOS_LAUNCH_EARLY<4 ? CONFIG_EOS_LAUNCH_EARLY : order[n%4];
+    const unsigned at=!proven ? n%4 : n<2 || n%2 ? 0 : 1+(n/2-1)%3;
+    trace.early=CONFIG_EOS_LAUNCH_EARLY<4 ? CONFIG_EOS_LAUNCH_EARLY : order[at];
     a[n%TRACE_ATTEMPTS]=(attempt_t){.early=trace.early};
     mode=trace.early;
 }
@@ -129,8 +168,6 @@ unsigned transport_start(void)
 {
     REG_WRITE(GPIO_ENABLE_W1TC_REG,15);
     dedic_gpio_cpu_ll_enable_output(0);
-    // GPIO 17 was the 1.6 switch. Nothing reads it now.
-    //
     // GPIO 20 is reserved for SERIRQ, pin 16 of the LPC header, through a 22 ohm
     // resistor that is not fitted by default. It is for research: a way for the board
     // to signal the Xbox, for example that a later transport such as wireless
@@ -150,9 +187,13 @@ unsigned transport_start(void)
     score_t score[4]={0};
     trace_scores(score);
     rank_settings(score,order);
+    proven=rank_value(&score[order[0]])>NEVER_WORKED;
     begin_attempt();
+    recovery_begin(bus_ctl.active==ID_BOOT && bus_ctl.table[ID_XBE].base,esp_timer_get_time());
     return 0;
 }
+
+uint32_t transport_served(void) { return trace.served-served_before; }
 
 uint32_t IRAM_ATTR exchange(void)
 {
@@ -169,11 +210,19 @@ uint32_t IRAM_ATTR exchange(void)
         if(!was_held) held_since=esp_timer_get_time();
         was_held=true;
         if(wanted) stock=true;
+        warm_reset();
         check_power_down();
+        served_before=trace.served;
+        recovery_begin(bus_ctl.active==ID_BOOT && bus_ctl.table[ID_XBE].base,esp_timer_get_time());
         const uint32_t begin=esp_cpu_get_cycle_count();
         while(transport_reset_asserted())
             if(esp_cpu_get_cycle_count()-begin>HELD_CYCLES) return 0;
     }
+    // From here to consume(), run nothing from flash on a normal start. The cache
+    // is cold after a kernel was copied, and a miss takes microseconds.
+    // review/release_path.py checks this in the built file.
+    const uint32_t released=esp_cpu_get_cycle_count();
+    const bool was_reset=was_held;
     if(was_held){
         was_held=false;
         trace.reset_ms=(uint32_t)((esp_timer_get_time()-held_since)/1000);
@@ -182,14 +231,16 @@ uint32_t IRAM_ATTR exchange(void)
             check_power_down();
             if(!stock) begin_attempt();
         }
-        powered_down=false;
+        powered_down=reset_handled=false;
         bus_ctl.ee_writes=0;
         bus_ctl.led_writes=0;
     }
     if(stock) return QUIET_EXIT;
-    const uint32_t report=consume(&trace.evidence,records,&bus_ctl,mode|(serial_pending() ? 4 : 0));
+    const uint32_t scan=mode|(serial_pending() ? 4 : 0);
+    if(was_reset) trace.release_cycles=esp_cpu_get_cycle_count()-released;
+    const uint32_t report=consume(&trace.evidence,records,&bus_ctl,scan);
     if((report&DRIVE_FAILED) && !trace.faults++) trace.fault_report=report;
-    trace.bank=bus_ctl.active | bus_ctl.read[1]<<8 | bus_ctl.ee<<16 | lframe_high<<24;
+    trace.bank=bus_ctl.active | bus_ctl.read[1]<<8 | bus_ctl.ee<<16 | lframe_high<<24 | recovery_active()<<25;
     trace.flags|=report&REPORT_MASK;
     trace.served+=report_count(report);
     trace.attempt[(trace.attempts-1)%TRACE_ATTEMPTS].served+=report_count(report);

@@ -18,7 +18,7 @@ void serial_powerup(void)
 }
 
 // Text for a closed port waits, so it is no reason to leave the scan early.
-bool serial_pending(void) { return bus_ctl.tx_head!=bus_ctl.tx_tail && open(); }
+// serial_pending() is in serial.h.
 
 void serial_poll(void)
 {

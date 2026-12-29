@@ -1,48 +1,42 @@
-# EOS Lite Loader 0.3.2
+# EOS Lite Loader 0.4.0
 
-EOS Lite Loader is the Xbox application for the ESP32-C6 edition of EOS. Use it with [firmware r0.12.1](../ESP32%20C6/README.md). The transfer protocol requires r0.11.0 or later. If an older board shows empty banks, update the C6 before writing anything.
+Loader runs on the Xbox. It manages BIOS banks, LED colors, the startup countdown and bank selection through the console and the web interface. This version adds banks 5–12 to launch, management, auto-boot, backups and the web page.
 
-## Using the Loader
+Use [firmware r0.14.3](../ESP32%20C6/README.md) and [Manager 1.4](../tools/README.md) for this set. The minimum Loader firmware is r0.11.0. Banks 5–12 need r0.14.0 or later and the extended partition layout. Older layouts expose banks 1–4 and the writable recovery BIOS.
 
-- **Launch Bank** starts a BIOS from a user bank or recovery. Configure auto-boot to launch a user bank by default.
-- **Bank management** supports programming, deleting, naming and assigning LED colors. The Xbox and [EOS Lite Manager](../tools/README.md) share one bank table.
-- **TSOP** requests the onboard BIOS on supported earlier installations. The firmware release notes list this path as simulation-only. Wire D0 to the carrier for this option. A permanently grounded D0 prevents it.
-- **Settings → EOS Lite** includes LED brightness, system information and drive settings. The Loader also provides file management, FTP, a web interface, EEPROM and hard drive utilities, fan settings, RTC support and HDD-based themes.
+## Build and pack
 
-The Lite build leaves out SD storage, X-HD, EOS scripting, XbDiag Lite and the 3D theme. Xbox 1.6 requires no revision selector.
-
-## Build the Xbox application
-
-1. Set up Visual Studio with RXDK. Set `RXDK_LIBS` to the directory containing `include`, `lib` and `bin`, including its trailing backslash.
-2. Open [EOS-Lite-Loader.slnx](EOS-Lite-Loader.slnx) and build **Release / x86**. The [project](EOS/EOS.vcxproj) uses Win32.
-3. Use the resulting `Loader/EOS/Release/Build/EOSLite/default.xbe` for packaging. An XBE alone cannot be installed as the boot image.
-
-## Package and install
-
-Use a compatible, complete 2 MiB Xenium image as your template. Neither the template nor the packed Loader is included. The included [LZ4 packer](../tools/eos_pack.py) targets the PrometheOS 1.5.0 format. Run these commands from the repository root with your own `template.bin`.
+1. Install Visual Studio with RXDK. Set `RXDK_LIBS` to the folder containing `include`, `lib` and `bin`. Include the trailing backslash.
+2. Open [EOS-Lite-Loader.slnx](EOS-Lite-Loader.slnx). Build **Release / x86**. The [project](EOS/EOS.vcxproj) uses Win32 and copies the result to `EOS/Release/Build/EOSLite/default.xbe`.
+3. From the source tree root, use your own complete 2 MiB PrometheOS 1.5.0 Xenium template. For PrometheOS 1.6 or later use the [Windows LZX packer](../tools/README.md#loader-packaging).
 
 ```sh
 python -m pip install lz4
-python tools/eos_pack.py pack template.bin Loader/EOS/Release/Build/EOSLite/default.xbe EOS-Lite-Loader-0.3.2.bin
-python tools/eos_pack.py verify EOS-Lite-Loader-0.3.2.bin
+python tools/eos_pack.py pack template.bin Loader/EOS/Release/Build/EOSLite/default.xbe EOS-Lite-Loader-0.4.0.bin loader 0.4.0
+python tools/eos_pack.py verify EOS-Lite-Loader-0.4.0.bin
 ```
 
-The packer replaces the embedded XBE at image offset `0x100000`, leaving the kernel at `0x180000`. The 512 KiB XBE area must fit both the eight-byte descriptor and compressed data.
+The last two arguments add the Loader product tag and version required by [Updater](../Updater/README.md). The packer and [tag helper](../tools/eos_tag.py) belong together. Check the template version independently of the Xbox motherboard revision.
 
-PrometheOS **template** versions 1.6 and later use LZX. Those require a separate Windows tool, `eos_pack_v2.py`, which is outside this tree. An Xbox **motherboard** revision of 1.6 does not require an LZX template.
+## Install or replace
 
-Disconnect the carrier from the Xbox and attach USB. Install the matching C6 firmware, then select the packed file in Manager or use the following command with the correct port.
+**First install.** Disconnect the carrier from the Xbox and connect USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Manager and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately before returning the board to the console.
 
-```sh
-python tools/eos_lite_manager.py -p COM9 loader EOS-Lite-Loader-0.3.2.bin
-```
+**Existing installation.** Loader cannot replace itself. If you can reach a dashboard, [Updater 0.1.0](../Updater/README.md#update-loader) accepts a tagged Loader image and writes just Bank 0. Updater requires C6 r0.13.0 or later and has passed testing on original Xbox hardware. For a Loader that will not start, use [Recovery's in-place install](../Recovery/README.md#repair-the-loader). Replacing an existing Loader with Manager backs up and erases the whole board. See [backup and restore](../tools/README.md#backups-and-loader-updates).
 
-**First install** writes the upper 1 MiB and selects Loader for power-on. The user banks and recovery remain available.
+## Working with banks
 
-**Replacing an existing Loader erases the board after a backup.** Manager saves the 8 MiB flash and exports each BIOS before erasing. Reinstall the individual banks and recovery from those exports. Restoring the whole image also restores the old Loader. Read [backups and Loader updates](../tools/README.md#backups-and-loader-updates) first. Disconnect USB before reconnecting to the Xbox.
+- A 256 KiB BIOS uses one slot. A 512 KiB BIOS starts on bank 1, 3, 5, 7, 9 or 11. A 1 MiB BIOS starts on bank 1, 5 or 9. Larger images can be placed in another free group when the selected group is occupied. Loader can relocate a 256 KiB bank within a group to make room for a pair.
+- The writable recovery BIOS accepts up to 1 MiB. It is independent of the Recovery application. The Loader countdown can target a numbered bank. The board's power-on bank is a separate setting.
+- **Launch Bank** checks the data the board will serve against flash when CRC support is available. **TSOP** requires switchable D0 on supported earlier boards.
+- Individual bank backups go to `E:\Eos\Backups\Firmware`. Keep a separate full backup through Manager before modifying banks.
 
-## Protecting banks
+**If populated banks appear empty or the board reports a table read timeout, stop before flashing.** An offline test of 0.4.0 reached the image write call after a table read failure. Reconnect and confirm the table and backups first. See [known issues](../docs/README.md#known-issues).
 
-Keep a separate backup of each image you need, including recovery. Loader stages up to 256 KiB at a time, checks the data, then commits it in 64 KiB blocks. Losing power after the first commit can leave a partially written bank. Let the operation finish and check its result before launching.
+## Console features
 
-See [licensing notes](../docs/LICENSE-NOTES.md) for the third-party sources and assets included in this build.
+Loader includes a file manager, FTP, web management, drive and EEPROM tools, Cerbios settings, fan and LCD controls, clock support, DLC signing and HDD-based custom themes. The EOS Lite settings page covers brightness, system information and drive setup. SD storage, X-HD, EOS scripts, XbDiag Lite and 3D themes are outside this build.
+
+## License
+
+EOS Lite Loader is distributed as a combined program under the [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt), without warranty. Darkone83’s original contributions remain available under the [MIT license](../LICENSE). See the [component notices](../3rd-party/README.md) and [source and binary distribution terms](../docs/LICENSE-NOTES.md#source-and-binary-distribution).
