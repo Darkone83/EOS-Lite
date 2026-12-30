@@ -15,6 +15,8 @@ import struct
 import zlib
 
 TAG_AT, TAG_SIZE = 0x1DF000, 16
+# Before this version, the board could miss a bank select of the PrometheOS 1.6.0 kernel.
+KERNEL_1_6 = (0, 14, 4)
 KINDS = {'loader': (1, (0, 11, 0)), 'recovery': (2, (0, 14, 1))}
 
 
@@ -22,6 +24,12 @@ def _crc(image):
     half = bytearray(image[0x100000:0x200000])
     half[TAG_AT - 0x100000:TAG_AT - 0x100000 + TAG_SIZE] = b'\xff' * TAG_SIZE
     return zlib.crc32(half)
+
+
+def _oldest_firmware(image, firmware):
+    """The kernel decides too. It has its version near its end since 1.6."""
+    m = re.search(rb'__ (\d+)\.(\d+)\.\d+ ', bytes(image[0x1BFF00:0x1C0000]))
+    return max(firmware, KERNEL_1_6) if m and tuple(map(int, m.groups())) >= (1, 6) else firmware
 
 
 def parse(kind, version):
@@ -38,7 +46,7 @@ def write(image, kind, version):
     """Add the tag to a packed 2 MiB image (a bytearray)."""
     number, firmware = KINDS[kind]
     image[TAG_AT:TAG_AT + TAG_SIZE] = struct.pack(
-        '<4sBB3B3BI', b'EOSP', 1, number, *version, *firmware, _crc(image))
+        '<4sBB3B3BI', b'EOSP', 1, number, *version, *_oldest_firmware(image, firmware), _crc(image))
 
 
 def read(image):

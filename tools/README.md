@@ -77,12 +77,16 @@ If backup fails, Manager stops before erasing during a Loader replacement. To re
 
 Loader and Recovery use complete **2 MiB Xenium templates**. [Updater](../Updater/README.md) runs as an XBE from the dashboard. Supply a compatible template and the RXDK output from [Loader](../Loader/README.md) or [Recovery](../Recovery/README.md). Keep [eos_tag.py](eos_tag.py) beside both packers. Select the packer by boot template version, independently of the console revision.
 
-| Template | Packer | Requirements |
-| --- | --- | --- |
-| PrometheOS 1.5.0 | [eos_pack.py](eos_pack.py) | Raw LZ4. Install the Python `lz4` package. |
-| PrometheOS 1.6 and later | [eos_pack_v2.py](eos_pack_v2.py) | Windows `makecab.exe` and `expand.exe` for LZX. Verify the result on the intended setup. |
+**RC1 uses C6 firmware r0.14.3.** Pack both applications with the PrometheOS 1.5.0 template.
 
-Run these examples from the tree root with separate input and output files. The commands assume a 1.5.0 template. To use LZX, change the script name to `tools/eos_pack_v2.py` in all pack and verify commands and use the matching template.
+| PrometheOS template | Packer | XBE bank | Minimum C6 firmware |
+| --- | --- | --- | --- |
+| 1.5.0 (RC1) | [eos_pack.py](eos_pack.py) · raw LZ4 | 512 KiB | Loader r0.11.0 · Recovery r0.14.1 |
+| 1.6.0 | [eos_pack_v2.py](eos_pack_v2.py) · LZX | 608 KiB | r0.14.4 for both |
+
+The bank sizes include the 8-byte descriptor. For a 1.6.0 template, run the pack and verify commands with `tools/eos_pack_v2.py` on Windows with `makecab.exe` and `expand.exe` available.
+
+For RC1, run these commands from the tree root with a 1.5.0 template and separate input and output files. Keep the product and version arguments to tag each image.
 
 ```sh
 python -m pip install lz4
@@ -96,7 +100,11 @@ python tools/eos_pack.py verify EOS-Lite-Recovery-0.1.0.bin
 
 ### Product tags
 
-The optional product and version arguments add a 16-byte `EOSP` tag at image offset `0x1DF000`. The tag records product, version, minimum firmware and a CRC-32 of the upper 1 MiB with the tag bytes treated as `FF`. A raw CRC over the installed bytes includes the tag, so the checksums differ. The tag does not authenticate a package. Updater 0.1.0 requires a valid Loader tag. Keep the product and version arguments in the Loader pack command above.
+The optional product and version arguments add a 16-byte `EOSP` tag at image offset `0x1DF000`. The tag records product, version, minimum firmware and a CRC-32 of the upper 1 MiB with the tag bytes treated as `FF`. A raw CRC over the installed bytes includes the tag, so the checksums differ. The tag does not authenticate a package. Updater 0.1.0 requires a valid Loader tag.
+
+When [eos_tag.py](eos_tag.py) detects a PrometheOS 1.6.0 or later kernel signature, it sets the minimum C6 firmware to r0.14.4 for either product. This applies to newly tagged images. Repack older images to refresh their tags.
+
+Updater 0.1.0 checks the minimum firmware before installing Loader. Desktop Manager 1.4 and Recovery 0.1.0 skip this check, so confirm the template and board firmware match before writing an image. Packing an image leaves the board firmware unchanged.
 
 ## Offline use
 

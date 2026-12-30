@@ -17,6 +17,8 @@ Updater runs from an Xbox dashboard. Use it to replace an installed Loader, mana
 
 ## Update Loader
 
+**For RC1 (r0.14.3), use a Loader built with PrometheOS 1.5.0.** Updater reads the [minimum firmware in the Loader tag](../tools/README.md#product-tags). It rejects newly tagged PrometheOS 1.6.0 images on r0.14.3 because they require r0.14.4 or newer. Check the template manually for older packages whose tags may omit this requirement.
+
 Before updating, save a full flash backup over USB and confirm Recovery is installed. Web Manager includes Recovery when you use **Stage board**. For a desktop installation, use **Board → Recovery mode**. If Recovery is absent, a power failure during an update may require USB repair.
 
 1. Open **Update EOS Lite**. Select **Choose a file** for a trusted local [packed Loader](../Loader/README.md#build-and-pack) or **Download from the server** to fetch the available Loader.
