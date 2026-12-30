@@ -10,7 +10,7 @@
 #include "driver/gpio.h"
 
 #if defined(CONFIG_ESP_INT_WDT) || defined(CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0)
-#error Use a fresh r0.14.3 configuration. The boot stream has no interrupt service deadline.
+#error Use a fresh r0.14.4 configuration. The boot stream has no interrupt service deadline.
 #endif
 #if !CONFIG_IDF_TARGET_ESP32C6 || CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ != 160 || defined(CONFIG_PM_ENABLE)
 #error This implementation needs the ESP32-C6 at a fixed 160 MHz
@@ -23,7 +23,7 @@
 static portMUX_TYPE bus_lock = portMUX_INITIALIZER_UNLOCKED;
 
 enum { BUTTON=9 };             // BOOT on the module
-enum { PRESS_US=300000, RECOVERY_US=5000000, SHOW_US=2000000, SETTLED_US=300000 };
+enum { PRESS_US=300000, RECOVERY_US=5000000, SHOW_US=2000000, WARN_US=10000000, SETTLED_US=300000 };
 
 static unsigned scaled(uint32_t rgb)
 {
@@ -61,7 +61,7 @@ static void startup_error(unsigned code)
     indicate(START_ERROR);
     for (;;) {
         if (usb_serial_jtag_is_connected()) {
-            printf("EOS Lite 0.14.3 STARTUP %u: %s\n",code,why[code]);
+            printf("EOS Lite 0.14.4 STARTUP %u: %s\n",code,why[code]);
             fflush(stdout);
         }
         vTaskDelay(pdMS_TO_TICKS(1200));
@@ -87,7 +87,7 @@ void app_main(void)
     unsigned show=0;
     if(transport_bridge() && !recovery_active()){  // no image to start
         show=START_ERROR;
-        show_until=quiet_since+SHOW_US;
+        show_until=quiet_since+WARN_US;    // the LED waits until the loader runs
     }
     bool handled=false;
     const gpio_config_t button={.pin_bit_mask=1ull<<BUTTON,.mode=GPIO_MODE_INPUT,.pull_up_en=GPIO_PULLUP_ENABLE};
@@ -97,7 +97,7 @@ void app_main(void)
         portENTER_CRITICAL(&bus_lock);
         const uint32_t report=exchange();
         portEXIT_CRITICAL(&bus_lock);
-        if (commands_pending()) { commands_run(); quiet_since=esp_timer_get_time(); continue; }
+        if (commands_pending()) { bus_ctl.stay=0; commands_run(); quiet_since=esp_timer_get_time(); continue; }
         const unsigned count=report_count(report);
         // Go straight back to the scan after a fault or a reset.
         flags |= report & REPORT_MASK;
@@ -165,7 +165,7 @@ void app_main(void)
         // console is on.
         if (usb && now>1500000 && now>=next_print && !transport_console_on()) {
             next_print=now+5000000;
-            printf("EOS Lite 0.14.3 ready\n");
+            printf("EOS Lite 0.14.4 ready\n");
             banks_print();
             trace_print();
         }

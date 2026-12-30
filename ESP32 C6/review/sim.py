@@ -1,4 +1,4 @@
-"""EOS Lite r0.14.3 linked-code replay with an independent clocked LPC host.
+"""EOS Lite r0.14.4 linked-code replay with an independent clocked LPC host.
 The host changes LAD tCO after each LCLK rise and samples on the rise.
 Taken branches cost `pen` extra cycles. The C6 measured 2. Nothing here measures the C6 or an Xbox."""
 import struct, random, sys

@@ -6,7 +6,7 @@
 #include "esp_rom_crc.h"
 #include "esp_system.h"
 
-enum { VERSION_MAJOR=0, VERSION_MINOR=14, VERSION_PATCH=3 };
+enum { VERSION_MAJOR=0, VERSION_MINOR=14, VERSION_PATCH=4 };
 enum { PAGE=256, BLOCK=65536, STAGE=4*BLOCK };
 
 void commands_start(void)

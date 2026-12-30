@@ -1,4 +1,4 @@
-# EOS Lite firmware r0.14.3
+# EOS Lite firmware r0.14.4
 
 **Darkone83** · Waveshare ESP32-C6-Zero · 8 MiB · ESP-IDF 5.5.5
 
@@ -6,7 +6,9 @@ This firmware serves Xbox boot images on the LPC bus. It implements Xenium LED a
 
 For the [RC1 bundle](../docs/EOS-Lite-RC1-Release-Notes.md), use [Web Manager](../tools/README.md#web-manager) on an erased board or a matching layout. For local builds, [build and flash](#build-and-flash) first, then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14). For r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
 
-**r0.14.3 adds a normally open [Recovery bridge](../PCB/README.md#recovery-bridge) on GPIO22.** Darkone83 confirmed that this firmware works as expected on original Xbox hardware. Skip r0.14.2, which assigned the bridge to GPIO17 (serial RX). The bank layout is unchanged from r0.14.1.
+**r0.14.4 keeps the LPC bus active during Loader and Recovery startup.** The firmware defers LED updates and trace saves to avoid missing a bank selection while the kernel starts. This targets a startup issue with images packed using the Xenium build of PrometheOS 1.6.0. Xbox hardware testing is pending for r0.14.4.
+
+**r0.14.3 (RC1) added a normally open [Recovery bridge](../PCB/README.md#recovery-bridge) on GPIO22.** Darkone83 confirmed that r0.14.3 works as expected on original Xbox hardware. Skip r0.14.2, which assigned the bridge to GPIO17 (serial RX). The bank layout is unchanged from r0.14.1.
 
 r0.14.0 expanded the board to twelve BIOS slots. r0.14.1 fixed persistent startup of a BIOS selected from Recovery after repeated Loader failures. See the [validation notes](../docs/README.md#validation) for the hardware results and separate host checks.
 
@@ -57,7 +59,7 @@ The [Recovery application](../Recovery/README.md) boots from the USB-only `rescu
 
 **Bridge behavior.** The [GPIO input](main/transport.c) uses an internal pull-up. Initialization allows 100 µs for the line to settle. All 64 samples must read low to request Recovery. Leave the pads open in normal use. The [power-on logic](main/recovery.c) samples the bridge before selecting the image.
 
-**Restart** in Recovery lets the board try its configured Loader or BIOS once. The next cold start checks the bridge again. A BOOT request can be canceled in software, but a closed bridge keeps priority. Power down and disconnect USB before opening or closing it. Without a usable Recovery image the firmware tries the normal boot targets. If one is available, the firmware requests a red indication for about two seconds at startup.
+**Restart** in Recovery lets the board try its configured Loader or BIOS once. The next cold start checks the bridge again. A BOOT request can be canceled in software, but a closed bridge keeps priority. Power down and disconnect USB before opening or closing it. Without a usable Recovery image the firmware tries the normal boot targets. If one is available, the firmware requests a red warning until ten seconds after power-on. The LED can stay unchanged while Loader starts.
 
 The [failure counter](main/recovery.c) accepts mixed failures and counts each attempt once. For a normal Loader start, the first processed application command marks Loader alive. A later hang may require manual entry. A boot image that never sends EOS commands can be mistaken for a failed Loader.
 
@@ -311,11 +313,11 @@ The firmware saves traces only if USB is disconnected. Leave the console on for 
 
 - The supplied 11 ns post-pause replay lost four of 1,500 reads at scan wrap. See [validation](../docs/README.md#validation) for the other cases.
 - The service loop does not use LFRAME# for command detection or aborts. The startup check records whether the pin went high.
-- Darkone83 confirmed the firmware works as expected. Polled serial and TSOP handoff have no separate test results. For repeatable bridge checks, see the [Recovery test procedure](../docs/README.md#recovery-bridge-check).
+- Darkone83 confirmed r0.14.3 works as expected. Polled serial and TSOP handoff have no separate test results. For repeatable bridge checks, see the [Recovery test procedure](../docs/README.md#recovery-bridge-check).
 - If Loader hangs after its first command, use the five-second **BOOT** hold or the Recovery bridge at the next power-on.
 - The first WAIT of a Super I/O read at `0x2E` or `0x2F` comes up to three LCLKs late, which is the LPC limit.
   Serial port reads come up to two late. BIOS and bank reads didn't change.
 - The Xbox WAIT limit is unmeasured. WAIT is 31 LCLKs at most from SRAM in simulation. A flash
   miss that takes 1.2 µs makes it 70 LCLKs (2.1 µs), and one of 2.1 µs makes it 100 (3 µs).
   Earlier Xbox tests covered 512 KiB and 1 MiB images in banks 5–12 on r0.14.1. Record the bank number and image size when repeating those checks.
-- The firmware updates the LED only when the bus has been quiet for about 2 ms.
+- The firmware updates the LED only when the bus has been quiet for about 2 ms. During Loader or Recovery startup, it defers LED updates until the first command or color request, or about five seconds of bus inactivity.

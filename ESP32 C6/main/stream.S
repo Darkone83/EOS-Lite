@@ -1,4 +1,4 @@
-/* EOS Lite r0.14.3. LPC memory reads, Xenium registers 0xEE and 0xEF, EOS
+/* EOS Lite r0.14.4. LPC memory reads, Xenium registers 0xEE and 0xEF, EOS
  * command registers 0xEC and 0xED, and a Super I/O with one serial port at 0x2E,
  * 0x2F, and 0x3F8 to 0x3FF. The CPU alone serves them all.
  * No PARLIO and no DMA.
@@ -95,6 +95,7 @@
 #define C_RING    512
 #define C_STUCK   768       /* status reads in a row with a full ring and no USB frame */
 #define C_FRAME   772
+#define C_STAY    776       /* quiet periods to stay for, about 160 ms each */
 #define STUCK_MAX 20000
 /* USB Serial/JTAG registers. Its hardware runs USB, so interrupts can stay off. */
 #define USB_PAGE  0x6000f
@@ -170,7 +171,7 @@ consume_idle:
     addi s11,s11,-1
     csrr t0,PINS
     bltu t0,s1,.Lframe
-    beqz s11,.Lquiet
+    beqz s11,.Lspent
     csrr t0,PINS
     bltu t0,s1,.Lframe
     j .Lidle
@@ -542,6 +543,29 @@ consume_discard:
     bnez s11,.Lsettle
     ori a0,a0,512               /* lime: LAD never returned to F */
     j .Lrestart
+    /* A quiet period is over. While a loader starts, stay: its kernel can select a
+     * bank and read at any time, and nobody answers while the C code runs. Keep
+     * probing between the steps, as in .Lidle.
+     */
+.Lspent:
+    csrr t0,PINS
+    bltu t0,s1,.Lfirst
+    lw   t1,C_STAY(a2)
+    csrr t0,PINS
+    bltu t0,s1,.Lframe
+    li   s11,32768
+    csrr t0,PINS
+    bltu t0,s1,.Lframe
+    beqz t1,.Lquiet
+    csrr t0,PINS
+    bltu t0,s1,.Lframe
+    addi t1,t1,-1
+    csrr t0,PINS
+    bltu t0,s1,.Lframe
+    sw   t1,C_STAY(a2)
+    csrr t0,PINS
+    bltu t0,s1,.Lframe
+    j .Lidle
 .Lquiet:
     li t0,0x40000000
     or a0,a0,t0
@@ -713,6 +737,7 @@ consume_discard:
     lw   t0,C_LED(a2)
     addi t0,t0,1
     sw   t0,C_LED(a2)
+    sw   zero,C_STAY(a2)        /* the loader runs */
     j    .Lwrite_done
 3:  li   t0,R_GO
     beq  t1,t0,4f

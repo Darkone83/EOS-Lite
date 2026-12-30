@@ -25,6 +25,7 @@ typedef struct {
     uint32_t tx_sent, tx_lost;
     uint8_t tx[256];          // on the way to USB
     uint32_t tx_stuck, tx_frame;
+    uint32_t stay;            // quiet periods to spend on the bus before consume() returns
 } bus_ctl_t;
 _Static_assert(offsetof(bus_ctl_t,read)==8 && offsetof(bus_ctl_t,ee)==10 &&
                offsetof(bus_ctl_t,active)==11 && offsetof(bus_ctl_t,ee_writes)==12 &&
@@ -34,7 +35,8 @@ _Static_assert(offsetof(bus_ctl_t,read)==8 && offsetof(bus_ctl_t,ee)==10 &&
                offsetof(bus_ctl_t,sio)==488 && offsetof(bus_ctl_t,uart)==490 &&
                offsetof(bus_ctl_t,tx_head)==500 &&
                offsetof(bus_ctl_t,tx_sent)==504 && offsetof(bus_ctl_t,tx)==512 &&
-               offsetof(bus_ctl_t,tx_stuck)==768 && offsetof(bus_ctl_t,tx_frame)==772,"stream.S offsets");
+               offsetof(bus_ctl_t,tx_stuck)==768 && offsetof(bus_ctl_t,tx_frame)==772 &&
+               offsetof(bus_ctl_t,stay)==776,"stream.S offsets");
 
 // Values for 0xEF. Banks 1 to 4 are 3 to 6. The boot kernel of a loader image
 // uses 1, 2, and 10 to reach its own parts, so recovery has 13. Without a loader

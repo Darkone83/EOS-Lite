@@ -6,7 +6,7 @@ s = Sim(sys.argv[1]); r = random.Random(7); bad = 0
 # A branch out of range compiles to two instructions and shifts the samples.
 f = (s.idle-s.pc)//4; f = next(i for i in range(f, len(s.w)) if s.w[i:i+1] == [0x13] and s.w[i+2] >> 20 == 0x804 and s.w[i+7] >> 20 == 0x804 and s.w[i+2] & 127 == s.w[i+7] & 127 == 115)
 near = sum((w & 0x707f) == 0x6063 and (((w >> 31 and -4096) | (w & 0x80) << 4 | w >> 20 & 0x7e0 | w >> 7 & 0x1e)//4+i) == f for i, w in enumerate(s.w))
-print('sampling path spacing', 'ok' if near == 388 else 'SHIFTED', near); bad += near != 388
+print('sampling path spacing', 'ok' if near == 393 else 'SHIFTED', near); bad += near != 393
 def rd(g, a=None): return (4, 0xff000000 | (r.randrange(1 << 24) if a is None else a), g)
 def go(name, fr, must=True, **k):
     global bad

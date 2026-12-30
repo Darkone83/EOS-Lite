@@ -48,6 +48,7 @@ static bool powered_down;      // this reset is long, and the power-on bank is r
 static bool reset_handled;     // the warm part of this reset is done
 static uint32_t served_before; // replies up to the last reset
 
+enum { STAY=30 };              // quiet periods of 160 ms
 enum { WORKED=50000 };         // replies that show that a setting works
 // A power-down stops LCLK. EOS uses 150 ms alone to tell it from a warm reset.
 enum { POWER_DOWN_US=150000, ANY_RESET_US=2000000 };
@@ -189,9 +190,16 @@ unsigned transport_start(void)
     rank_settings(score,order);
     proven=rank_value(&score[order[0]])>NEVER_WORKED;
     begin_attempt();
+    bus_ctl.stay=bus_ctl.active==ID_BOOT && bus_ctl.table[ID_XBE].base ? STAY : 0;
     recovery_begin(bus_ctl.active==ID_BOOT && bus_ctl.table[ID_XBE].base,esp_timer_get_time());
     return 0;
 }
+
+// The kernel of a loader reads the rest of the image long after its own start, once
+// the hard drive has answered. Any work in between can lose its bank select, so
+// stay on the bus for up to 5 s, or until the loader sends a command or a color.
+static inline bool loader_starts(void) { return bus_ctl.active==ID_BOOT && bus_ctl.table[ID_XBE].base; }
+static inline void stay_for_loader(void) { bus_ctl.stay=loader_starts() ? STAY : 0; }
 
 uint32_t transport_served(void) { return trace.served-served_before; }
 
@@ -234,6 +242,7 @@ uint32_t IRAM_ATTR exchange(void)
         powered_down=reset_handled=false;
         bus_ctl.ee_writes=0;
         bus_ctl.led_writes=0;
+        stay_for_loader();
     }
     if(stock) return QUIET_EXIT;
     const uint32_t scan=mode|(serial_pending() ? 4 : 0);

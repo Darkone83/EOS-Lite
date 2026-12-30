@@ -1,4 +1,4 @@
-sampling path spacing ok 388
+sampling path spacing ok 393
 steady, tCO 2 ns               {'good': 1500} max WAIT 30 
 steady, tCO 5 ns               {'good': 1500} max WAIT 30 
 steady, tCO 8 ns               {'good': 1500} max WAIT 30 
@@ -126,4 +126,15 @@ cable pulled                             {'good': 20400} first WAIT late by 1 ma
 baud rate setup sends one byte, as ModXo {'good': 4} first WAIT late by 0 max WAIT 34 
 0xAA empties the buffers                 {'good': 152} first WAIT late by 1 max WAIT 117 
   empty ok left 0
+PASS
+
+setting 0, tCO  2 ns: 2100 cycles, 10995 periods ended {'good': 2100} 
+setting 0, tCO  5 ns: 2100 cycles, 10910 periods ended {'good': 2099, 'no_sync': 1} 
+setting 0, tCO 11 ns: 2100 cycles, 11103 periods ended {'good': 2097, 'no_sync': 3} 
+setting 1, tCO  5 ns: 2100 cycles, 11363 periods ended {'good': 2100} 
+setting 2, tCO  5 ns: 2100 cycles, 10842 periods ended {'good': 2099, 'no_sync': 1} 
+setting 3, tCO  5 ns: 2100 cycles, 11418 periods ended {'good': 2098, 'no_sync': 2} 
+without a loader it returns as before ok
+PASS
+from flash: banks_restart, banks_select_boot, gpio_pulldown_dis, recovery_begin, recovery_reset
 PASS
