@@ -5,15 +5,15 @@
 # EOS Lite
 
 **A compact original Xbox modchip by Darkone83**  
-Firmware **r0.14.3** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+RC1 firmware **r0.14.3** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
 
 **[Bare-wire installation](#bare-wire-installation)** · **[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · [RC1 release notes](docs/EOS-Lite-RC1-Release-Notes.md) · [USB setup guide](tools/README.md#web-manager)
 
-EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero. Use the Xbox Loader to switch between images, program banks and set their LED colors. You can also boot a selected BIOS directly. Use [Updater](Updater/README.md) from a dashboard to replace Loader or save a bank backup to the Xbox hard drive. The desktop Manager handles USB programming and full flash backups.
+EOS Lite lets you keep up to twelve 256 KiB BIOS images on a Waveshare ESP32-C6-Zero. Boot straight into your favorite BIOS or start in Loader to switch banks, flash a new image or change the LED color for each bank.
 
-**New in r0.14.3.** The [Recovery pads on the back of the carrier](PCB/README.md#recovery-bridge) let you start an installed Recovery image at power-on, even if a BIOS is selected. Leave the pads open for normal use. Darkone83 confirmed that r0.14.3 works as expected on original Xbox hardware.
+You can [back up your banks or update Loader](Updater/README.md) right from the Xbox dashboard. For a full backup, disconnect the board from the Xbox and connect it to your computer over USB. Use [Web Manager](tools/README.md#web-manager) or [Desktop Manager](tools/README.md#backups-and-loader-updates).
 
-**If Bank 0 fails to start**, a separately installed Recovery application can boot in its place. Open its web page from another device on your network and upload a packed Loader to repair the console without erasing the BIOS banks. The web upload stays in RAM and works without a hard drive. Darkone83 confirmed automatic recovery on hardware with the earlier firmware. See [what has been tested](docs/README.md#validation).
+**If Loader won’t start**, an installed copy of [Recovery](Recovery/README.md#repair-the-loader) can take over. Open its web page from another device on your network and upload a packed Loader image. Recovery keeps the upload in RAM, so the repair works without a hard drive. Your BIOS banks stay intact. To start Recovery manually, use the [Recovery bridge](PCB/README.md#recovery-bridge) on the back of the carrier.
 
 <p align="center">
   <img src="PCB/PCB_Front.png" width="36%" alt="EOS Lite carrier, front">
@@ -25,9 +25,9 @@ EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero.
 **Upgrading from r0.12.1 or changing the flash layout?** Use Desktop Manager 1.4 and follow the [migration steps](docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121). Web Manager can stage an erased board or a board with a matching EOS Lite layout.
 
 1. Choose a [bare-wire installation](#bare-wire-installation) or the [V1.1 carrier PCB](PCB/README.md#v11-production-files). Xbox 1.6 requires an LPC rebuild including LFRAME# at pin 3. Leave D0 disconnected on that revision.
-2. **Program the ESP32-C6-Zero before wiring it to the Xbox.** For an existing install, disconnect the module from the Xbox before attaching USB. Open [Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge and choose **Connect USB**. On an existing board, use **Backup** first and keep the file private.
-3. Choose **Stage board** to install firmware, Loader and Recovery together. Review the versions before **Write & verify**. Staging preserves BIOS banks and startup settings on matching layouts, but it can replace newer components.
-4. Wait for verification to finish, then unplug USB. With the Xbox unplugged, wire the module or fit the carrier. Leave GPIO22 (Recovery) open for normal startup. A new board boots into Loader. An existing board keeps its configured power-on target.
+2. **Flash the ESP32-C6-Zero before wiring it to the Xbox.** If it’s already installed, disconnect it from the console before attaching USB. Open [Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge and choose **Connect USB**. If you’ve used this board before, choose **Backup** first and keep the file private.
+3. Choose **Stage board** to install firmware, Loader and Recovery together. Check the versions before you select **Write & verify**. Staging keeps your BIOS banks and startup settings on matching layouts, but it can replace newer components.
+4. Wait for verification to finish, then unplug USB. With the Xbox unplugged, wire the module or fit the carrier. Leave GPIO22 (Recovery) open for normal startup. A new board boots into Loader. An existing board keeps your startup choice.
 5. Use [Loader](Loader/README.md#working-with-banks) or [Desktop Manager](tools/README.md#usb-programming) to program your own BIOS. Web Manager does not accept BIOS uploads. [Updater](Updater/README.md) runs separately from the Xbox dashboard.
 
 **Building from source?** [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Use Desktop Manager to install your own BIOS or [packed Loader](Loader/README.md#install-or-replace), then install [Recovery](Recovery/README.md#build-and-install) through **Board → Recovery mode**. This repository contains no compiled firmware, packed Xbox application or SDK.
@@ -73,7 +73,7 @@ A 512 KiB image uses two adjacent slots and a 1 MiB image uses four. A full set 
 | [tools](tools/README.md) | Manager launcher, local LZ4 and LZX packers, and product tags |
 | [PCB](PCB/README.md) | [Bare-wire installation](PCB/README.md#bare-wire-installation), V1.1 carrier files, Recovery pads and the V1.0 prototype |
 | [3rd-party](3rd-party/README.md) | License texts and credits for third-party code and fonts |
-| [docs](docs/README.md) | Validation, known issues, roadmap and licensing notes |
+| [docs](docs/README.md) | [Known issues](docs/README.md#known-issues), [hardware compatibility](docs/README.md#validation), roadmap and licensing notes |
 | [images](images/) | [LPC wiring diagram](images/EOS-Lite-Wiring.svg), EOS Lite logo and Darkone83 / Valkitti artwork |
 
 ## Credits and licensing
@@ -82,7 +82,7 @@ EOS Lite builds on [EOS](https://github.com/Darkone83/EOS) and [EOS Loader](http
 
 **Loader 0.4.0 and Recovery 0.1.0** are each distributed as a combined program under the [GNU General Public License, version 3](3rd-party/GPL-3.0.txt). Both include adaptations from PrometheOS.
 
-Darkone83’s original contributions remain available under the [MIT license](LICENSE). Third-party components retain their own terms, including the GPLv2-or-later grant for XKUtils. See the [component credits](3rd-party/README.md) and [redistribution guide](docs/LICENSE-NOTES.md) for details.
+Original EOS Lite contributions remain available under the [MIT license](LICENSE). Third-party components retain their own terms, including the GPLv2-or-later grant for XKUtils. See the [component credits](3rd-party/README.md) and [redistribution guide](docs/LICENSE-NOTES.md) for details.
 
 <p align="center">
   <img src="images/DV-Logo.png" width="155" alt="Darkone83 and Valkitti">

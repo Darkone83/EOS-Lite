@@ -4,7 +4,7 @@
 
 ## Bare-wire installation
 
-Wire the **Waveshare ESP32-C6-Zero (8 MiB)** directly to the original Xbox LPC header. No carrier PCB is required. Gather insulated hookup wire, **four 22 Ω resistors** (one per LAD line) and **one SS14 Schottky diode**.
+To wire the **Waveshare ESP32-C6-Zero (8 MiB)** directly to the Xbox LPC header without a carrier PCB, you’ll need insulated hookup wire, **four 22 Ω resistors** (one per LAD line) and **one SS14 Schottky diode**.
 
 **[Flash the module over USB](../README.md#getting-started) before soldering.** Disconnect USB and unplug the Xbox from AC power before wiring. For later USB programming, disconnect the module from the Xbox first.
 
@@ -39,7 +39,7 @@ For normal startup, leave **GPIO22** open. To start an installed [Recovery image
 
 The V1.1 carrier provides the connections shown above for the Waveshare ESP32-C6-Zero. The Xbox supplies 5 V during normal operation. Disconnect the carrier from the Xbox for USB programming.
 
-**Use the files in this directory for V1.1.** Both revisions have the same filenames. Keep the fabrication ZIP, bill of materials, placement data and schematic from the same revision together. The [V1.0 prototype](#archived-v10-prototype) is here for historical reference.
+**Ordering a V1.1 board?** Use the files below together. The [V1.0 prototype](#archived-v10-prototype) uses the same filenames, so check the folder before sending the fabrication ZIP, bill of materials and placement data to your board house.
 
 | File | Use |
 | --- | --- |
@@ -53,7 +53,7 @@ The V1.1 carrier provides the connections shown above for the Waveshare ESP32-C6
 
 Fit U2 (ESP32-C6-Zero), D1 (SS14), RN1 (Yageo YC164-JR-0722RL), LPC and XSMB. D0 is a solder pad.
 
-**Leave R1 unpopulated.** The V1.1 bill of materials and placement file both list this 22 Ω 0603 resistor for a future SERIRQ connection. Mark R1 as do not populate (DNP) in the assembly order. Keep RN1 fitted for LAD0–3. This firmware uses polled serial communication.
+**Fit RN1 and leave R1 empty.** RN1 provides the four resistors for LAD0–3. R1 is the separate 22 Ω 0603 resistor for SERIRQ, which the firmware leaves disabled. Both the bill of materials and the placement file list R1, so mark it **do not populate (DNP)** on your assembly order.
 
 **Leave the Recovery pads open.** The bottom paste layer in this fabrication ZIP includes openings over the jumper. For stencil assembly, ask the assembler to omit paste on both halves and check that the gap is clear after reflow. Confirm how the fabricator will handle the via in the U2 pin 10 land.
 
@@ -62,7 +62,7 @@ Fit U2 (ESP32-C6-Zero), D1 (SS14), RN1 (Yageo YC164-JR-0722RL), LPC and XSMB. D0
 On the [back of the updated V1.1 board](PCB_Back.png), find the boxed pair marked **Recovery** below D0, beside R1. The [schematic](Schematic.png) connects one half to GPIO22 (U2 pin 10) and the other to ground. The input has an internal pull-up. The bridge needs no extra resistor.
 
 1. Install [Recovery](../Recovery/README.md#build-and-install) through Manager before you need it. Leave the pads open during normal use.
-2. With the console off and USB disconnected, join only the two Recovery pads. At the next cold start, r0.14.3 gives the repair image priority over the selected bank.
+2. Unplug the console, disconnect USB and bridge only the two Recovery pads. At the next cold start, the Xbox boots into Recovery even if you’ve selected a BIOS.
 3. After a repair, choose **Restart** for one normal boot. Once the console is off and USB is disconnected, remove the bridge. Check the gap before the next cold start.
 
 Earlier boards may also say V1.1. Check for the labeled pads before using this procedure. On boards without the pads, use the [BOOT button procedure](../Recovery/README.md#enter-recovery). Avoid r0.14.2, which used the serial RX pin (GPIO17).
@@ -89,7 +89,7 @@ See the [firmware wiring notes](../ESP32%20C6/README.md#wiring) and [USB program
 
 ## Archived V1.0 prototype
 
-The [devel folder](devel/) preserves the original V1.0 prototype, including its [schematic](devel/Schematic.png), board views, fabrication ZIP and assembly spreadsheets. It is a historical snapshot. For current orders, use the [V1.1 production files](#v11-production-files).
+The [devel folder](devel/) contains the original V1.0 prototype [schematic](devel/Schematic.png), board views, fabrication ZIP and assembly spreadsheets. For new boards, use the [V1.1 production files](#v11-production-files).
 
 | Revision | How to identify it | Intended use |
 | --- | --- | --- |

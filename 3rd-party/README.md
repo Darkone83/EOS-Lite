@@ -1,6 +1,6 @@
 # Third-party notices
 
-EOS Lite Loader and Recovery each use the [GNU General Public License, version 3](GPL-3.0.txt) as combined programs. Darkone83’s original contributions remain available under the [MIT license](../LICENSE). The individual notices below travel with their respective components.
+EOS Lite Loader and Recovery are each distributed as a combined program under the [GNU General Public License, version 3](GPL-3.0.txt). Original EOS Lite contributions remain available under the [MIT license](../LICENSE). Each third-party component retains its own license and credits.
 
 ## Included license texts
 
@@ -14,7 +14,9 @@ EOS Lite Loader and Recovery each use the [GNU General Public License, version 3
 
 ## Source notices for Loader and Recovery
 
-Darkone83 modified the following portions for the EOS Lite release dated 29 December 2026. The upstream references identify the source projects and the notices used for this release. Individual files retain their original credits.
+**EOS Lite modifications by Darkone83 · 29 December 2026**
+
+The tables below pair each adapted file with its upstream source. The files retain their original credits.
 
 ### XKUtils
 
@@ -43,7 +45,7 @@ The [Loader](../Loader/EOS/eos_font_data.h), [Recovery](../Recovery/EOS/eos_font
 
 ## Additional source credits
 
-- **Cerbios settings and calculator.** The [configuration editor](../Loader/EOS/eos_cerbios.cpp) credits the PrometheOS Kodi editor for its option maps, the PrometheOS `cerbiosIniHelper` for legacy settings and `Cerbios_Overclock_Calc.py` for the calculator. Darkone83 confirmed permission to use the Kodi editor option maps and calculator in EOS Lite Loader.
+- **Cerbios settings and calculator.** The [configuration editor](../Loader/EOS/eos_cerbios.cpp) uses the PrometheOS Kodi editor’s option maps and the calculator from `Cerbios_Overclock_Calc.py` with permission. Legacy settings come from the PrometheOS `cerbiosIniHelper`.
 - **DarkDash and XbDiag** — The source credits those projects for [audio](../Loader/EOS/eos_audio.cpp), [on-screen keyboard controls](../Updater/EOS/eos_osk.h), [drive mounting](../Loader/EOS/dd_mount.cpp) and [network initialization](../Recovery/EOS/dd_net.cpp).
 - **Xbox development references** — The Xbox headers cite [XBMC4Xbox](../Loader/EOS/xboxinternals.h). The [formatter](../Loader/EOS/eos_format.cpp) references nxdk’s volume layout. The C6 [serial implementation](../ESP32%20C6/main/serial.c) describes ModXo behavior.
 

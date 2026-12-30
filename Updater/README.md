@@ -1,6 +1,6 @@
 # EOS Lite Updater 0.1.0
 
-Updater runs from an Xbox dashboard. Use it to replace an installed Loader, manage BIOS banks or save a backup to the Xbox hard drive. **Updater 0.1.0 passed testing on original Xbox hardware.** See the [hardware results and offline checks](../docs/README.md#validation).
+Run Updater from your Xbox dashboard to update Loader, manage BIOS banks or save a backup to the Xbox hard drive.
 
 | Task | Application |
 | --- | --- |
@@ -17,15 +17,15 @@ Updater runs from an Xbox dashboard. Use it to replace an installed Loader, mana
 
 ## Update Loader
 
-**For RC1 (r0.14.3), use a Loader packed with the Xenium build of PrometheOS 1.5.0.** Updater reads the [minimum firmware in the Loader tag](../tools/README.md#product-tags). Loader images packed with the Xenium build of PrometheOS 1.6.0 require r0.14.4 or newer. Updater rejects those images on RC1 when the tag records that minimum. For older packages, confirm the template target and version manually.
+**For RC1 (r0.14.3), use a Loader packed with the Xenium build of PrometheOS 1.5.0.** The Xenium build of PrometheOS 1.6.0 requires r0.14.4 or newer. Updater checks the [minimum firmware in the Loader tag](../tools/README.md#product-tags) and rejects images that require newer firmware. Older tags may omit that requirement, so check the template target and version yourself.
 
 Before updating, save a full flash backup over USB and confirm Recovery is installed. Web Manager includes Recovery when you use **Stage board**. For a desktop installation, use **Board → Recovery mode**. If Recovery is absent, a power failure during an update may require USB repair.
 
 1. Open **Update EOS Lite**. Select **Choose a file** for a trusted local [packed Loader](../Loader/README.md#build-and-pack) or **Download from the server** to fetch the available Loader.
-2. Check the source, new version and installed version. Updater accepts a reinstall or downgrade. Press **B** to cancel or **START** to install. Leave the console powered on until the operation finishes.
-3. Check **Status** and confirm the power-on selection. An existing BIOS selection can still start directly on the next boot.
+2. Check the source and compare the new version with the installed one. You can reinstall the same version or downgrade. Press **B** to cancel or **START** to install. Leave the console powered on until the update finishes.
+3. Open **Status** and check what will start at power-on. If you previously selected a BIOS, the Xbox may still boot straight into it.
 
-The update takes the upper 1 MiB of the 2 MiB package and writes Bank 0. BIOS banks, their names and Loader settings stay in place. The package must carry a valid Loader tag and meet the board firmware requirement. A Recovery image or an untagged Loader will be refused. Use a trusted local copy if you cannot verify the download source.
+Updater writes the upper 1 MiB of the 2 MiB package to Bank 0. Your BIOS banks, their names and Loader settings stay in place. Updater rejects Recovery images and Loader packages without a valid Loader tag. If you can’t verify the download source, use a trusted local copy.
 
 ## Back up and restore
 
@@ -37,10 +37,12 @@ Choose **Backups → Back up the board now**. Each backup gets a new folder such
 | BIOS files | Restore checks the listed files before writing. It replaces the bank set, including a saved writable recovery BIOS. |
 | `Loader.bin` | Stays separate from the bank restore and its file checks. To reinstall a tagged backup, use **Update EOS Lite → Choose a file**. |
 
-**Restore only to the same slot layout.** In a simulated test, a four-slot backup passed the initial checks on a twelve-slot board and failed after writes began. If this happens, do not retry that backup on the twelve-slot layout, even if the error screen suggests a retry. Keep a separate Manager backup for the complete 8 MiB flash, including C6 firmware and the independent Recovery application.
+**Restore only to the same slot layout.** A four-slot backup can pass the initial checks on a twelve-slot board and fail after writing has started. If that happens, don’t retry the restore on that layout, even if the error screen offers to try again. See [known issues](../docs/README.md#known-issues).
+
+Keep a separate full backup in Manager. It covers all 8 MiB of flash, including the C6 firmware and Recovery application.
 
 ## Manage banks
 
 **Bank Management** handles programming, deletion, naming, automatic boot and LED colors. **Utilities** can save one BIOS, reset Loader settings or reset bank names.
 
-**If occupied banks appear empty or the table read times out, stop before flashing.** An offline test reached a simulated write after a failed read. Confirm the connection, bank list and backups before continuing. See [known issues](../docs/README.md#known-issues).
+**If a bank you’ve used looks empty or the bank table times out, stop before flashing.** Check the connection, make sure the bank list is correct and verify your backups before continuing. See [known issues](../docs/README.md#known-issues).

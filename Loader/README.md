@@ -1,8 +1,8 @@
 # EOS Lite Loader 0.4.0
 
-Loader runs on the Xbox. It manages BIOS banks, LED colors, the startup countdown and bank selection through the console and the web interface. This version adds banks 5–12 to launch, management, auto-boot, backups and the web page.
+Use Loader on your Xbox or through its web interface to choose a BIOS, set bank colors and adjust the startup countdown. You can boot, manage and back up all twelve banks in Loader 0.4.0.
 
-Use [firmware r0.14.3](../ESP32%20C6/README.md) and [Manager 1.4](../tools/README.md) for this set. The minimum Loader firmware is r0.11.0. Banks 5–12 need r0.14.0 or later and the extended partition layout. Older layouts expose banks 1–4 and the writable recovery BIOS.
+RC1 pairs [firmware r0.14.3](../docs/EOS-Lite-r0.14.3-Release-Notes.md) with [Manager 1.4](../tools/README.md). Loader requires at least [C6 firmware](../ESP32%20C6/README.md) r0.11.0. To use banks 5–12, you’ll need r0.14.0 or later and the extended partition layout. Older layouts give you banks 1–4 and the writable recovery BIOS.
 
 ## Build and pack
 
@@ -16,29 +16,39 @@ python tools/eos_pack.py pack template.bin Loader/EOS/Release/Build/EOSLite/defa
 python tools/eos_pack.py verify EOS-Lite-Loader-0.4.0.bin
 ```
 
-The last two arguments add the Loader product tag and version required by [Updater](../Updater/README.md). The packer and [tag helper](../tools/eos_tag.py) belong together. Check the template version independently of the Xbox motherboard revision.
+Keep `loader 0.4.0` at the end of the pack command. These arguments add the product tag and version that [Updater](../Updater/README.md) checks. Keep the [tag helper](../tools/eos_tag.py) in the same folder as the packer. Choose the packer by PrometheOS version, regardless of your Xbox motherboard revision.
 
 ## Install or replace
 
-**Bundled install.** [Web Manager → Stage board](../tools/README.md#web-manager) installs Loader with firmware and Recovery on an erased board or a matching layout. To replace just the bundled Loader over USB, use **Repair → EOS Lite Loader · Bank 0**.
+**Install the RC1 bundle.** [Web Manager → Stage board](../tools/README.md#web-manager) installs Loader, firmware and Recovery on an erased board or one with a matching layout. To replace just Loader over USB, choose **Repair → EOS Lite Loader · Bank 0**.
 
-**First install from a local build.** Disconnect the carrier from the Xbox and connect USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Desktop Manager 1.4 and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately and disconnect USB before returning the board to the console.
+**Install your own build for the first time.** Disconnect the board from the Xbox and connect it to your computer over USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Desktop Manager 1.4 and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately and disconnect USB before reconnecting the board to the console.
 
-**Existing installation.** Loader cannot replace itself. If you can reach a dashboard, [Updater 0.1.0](../Updater/README.md#update-loader) accepts a tagged Loader image and writes just Bank 0. Updater requires C6 r0.13.0 or later and has passed testing on original Xbox hardware. For a Loader that will not start, use [Recovery's in-place install](../Recovery/README.md#repair-the-loader). Replacing an existing Loader with Desktop Manager backs up and erases the whole board. See [backup and restore](../tools/README.md#backups-and-loader-updates).
+**Update an existing installation.** Loader can’t replace itself. If you can reach the dashboard, use [Updater 0.1.0](../Updater/README.md#update-loader) with a tagged Loader image. It requires C6 r0.13.0 or later and writes only Bank 0. If Loader won’t start, [repair it with Recovery](../Recovery/README.md#repair-the-loader).
+
+**Replacing Loader with Desktop Manager backs up and erases the whole board.** Read the [backup and restore instructions](../tools/README.md#backups-and-loader-updates) before you start.
 
 ## Working with banks
 
-- A 256 KiB BIOS uses one slot. A 512 KiB BIOS starts on bank 1, 3, 5, 7, 9 or 11. A 1 MiB BIOS starts on bank 1, 5 or 9. Larger images can be placed in another free group when the selected group is occupied. Loader can relocate a 256 KiB bank within a group to make room for a pair.
-- The writable recovery BIOS accepts up to 1 MiB. It is independent of the Recovery application. The Loader countdown can target a numbered bank. The board's power-on bank is a separate setting.
+| BIOS size | Slots used | Starting bank |
+| --- | --- | --- |
+| 256 KiB | 1 | Any available bank |
+| 512 KiB | 2 | 1, 3, 5, 7, 9 or 11 |
+| 1 MiB | 4 | 1, 5 or 9 |
+
+If the selected group is full, Loader can place a larger image in another free group. It can also move a 256 KiB bank within a group to make room for a pair.
+
+- The writable recovery BIOS holds up to 1 MiB and is separate from the Recovery application.
+- The Loader countdown can target a numbered bank. Set the board’s power-on bank separately.
 - **Launch Bank** checks the data the board will serve against flash when CRC support is available. **TSOP** requires switchable D0 on supported earlier boards.
 - Individual bank backups go to `E:\Eos\Backups\Firmware`. Keep a separate full backup through Manager before modifying banks.
 
-**If populated banks appear empty or the board reports a table read timeout, stop before flashing.** An offline test of 0.4.0 reached the image write call after a table read failure. Reconnect and confirm the table and backups first. See [known issues](../docs/README.md#known-issues).
+**If a bank you’ve used looks empty or the bank table times out, stop before flashing.** Reconnect the board, make sure the bank list is correct and check your backups before continuing. See [known issues](../docs/README.md#known-issues).
 
 ## Console features
 
-Loader includes a file manager, FTP, web management, drive and EEPROM tools, Cerbios settings, fan and LCD controls, clock support, DLC signing and HDD-based custom themes. The EOS Lite settings page covers brightness, system information and drive setup. SD storage, X-HD, EOS scripts, XbDiag Lite and 3D themes are outside this build.
+Loader includes a file manager, FTP, web management, drive and EEPROM tools, Cerbios settings, fan and LCD controls, clock support, DLC signing and custom themes stored on the hard drive. Open **EOS Lite settings** to adjust brightness, view system information or set up drives. This build doesn’t include SD storage, X-HD, EOS scripts, XbDiag Lite or 3D themes.
 
 ## License
 
-EOS Lite Loader is distributed as a combined program under the [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt), without warranty. Darkone83’s original contributions remain available under the [MIT license](../LICENSE). See the [component notices](../3rd-party/README.md) and [source and binary distribution terms](../docs/LICENSE-NOTES.md#source-and-binary-distribution).
+EOS Lite Loader is distributed as a combined program under the [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt), without warranty. Original EOS Lite contributions remain available under the [MIT license](../LICENSE). See the [component notices](../3rd-party/README.md) and [source and binary distribution terms](../docs/LICENSE-NOTES.md#source-and-binary-distribution).

@@ -2,19 +2,19 @@
 
 **Darkone83** · Waveshare ESP32-C6-Zero · 8 MiB · ESP-IDF 5.5.5
 
-This firmware serves Xbox boot images on the LPC bus. It implements Xenium LED and bank ports `0xEE` and `0xEF`, EOS command ports `0xEC` and `0xED`, and a polled Super I/O serial port.
+The ESP32-C6 serves boot images to the Xbox over the LPC bus. It supports the Xenium LED and bank ports (`0xEE` and `0xEF`), EOS command ports (`0xEC` and `0xED`) and a polled Super I/O serial port.
 
-For the [RC1 bundle](../docs/EOS-Lite-RC1-Release-Notes.md), use [Web Manager](../tools/README.md#web-manager) on an erased board or a matching layout. For local builds, [build and flash](#build-and-flash) first, then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14). For r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
+**Installing [RC1](../docs/EOS-Lite-RC1-Release-Notes.md)?** RC1 ships with r0.14.3. Use [Web Manager](../tools/README.md#web-manager) on an erased board or one with a matching layout. If you’re upgrading from r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
 
-**r0.14.4 keeps the LPC bus active during Loader and Recovery startup.** The firmware defers LED updates and trace saves to avoid missing a bank selection while the kernel starts. This targets a startup issue with images packed using the Xenium build of PrometheOS 1.6.0. Xbox hardware testing is pending for r0.14.4.
+**Building from `main`?** This directory contains r0.14.4. [Build and flash the firmware](#build-and-flash), then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14).
 
-**r0.14.3 (RC1) added a normally open [Recovery bridge](../PCB/README.md#recovery-bridge) on GPIO22.** Darkone83 confirmed that r0.14.3 works as expected on original Xbox hardware. Skip r0.14.2, which assigned the bridge to GPIO17 (serial RX). The bank layout is unchanged from r0.14.1.
+r0.14.4 keeps the LPC bus active while Loader or Recovery starts. It delays LED updates and trace saves so the C6 can catch the kernel’s next bank selection. This change targets a startup issue with the Xenium build of PrometheOS 1.6.0. [Xbox hardware testing is still pending for r0.14.4](../docs/README.md#validation).
 
-r0.14.0 expanded the board to twelve BIOS slots. r0.14.1 fixed persistent startup of a BIOS selected from Recovery after repeated Loader failures. See the [validation notes](../docs/README.md#validation) for the hardware results and separate host checks.
+Both versions use GPIO22 for the [Recovery bridge](../PCB/README.md#recovery-bridge) and keep the r0.14.1 bank layout. Leave the bridge open for normal use. Skip r0.14.2, which used GPIO17 (serial RX) for Recovery.
 
 ## Banks
 
-There are 12 banks of 256 KiB, 3 MiB in total, and a separate recovery bank of 1 MiB:
+You have twelve 256 KiB BIOS slots (3 MiB total) and a separate 1 MiB recovery bank.
 
 - **Banks 1–4** share 1 MiB, as on Xenium and EOS, and keep their Xenium IDs.
 - **Banks 5–12** share 2 MiB. They need r0.14.0 or later.
@@ -33,16 +33,13 @@ There are 12 banks of 256 KiB, 3 MiB in total, and a separate recovery bank of 1
 
 - A 512 KiB BIOS starts at bank 1, 3, 5, 7, 9, or 11. A 1 MiB BIOS starts at bank 1, 5, or 9.
 - [Loader 0.4.0](../Loader/README.md) and Manager 1.4 support all twelve slots. Loader 0.3.2 and earlier list only banks 1–4 and the spare recovery BIOS.
-- The bank that `0xEF` selects survives a warm reset. Turning off the
-  console goes back to the power-on bank. The board knows that from a reset of 150 ms or more
-  without the LPC clock.
+- A warm reset keeps the bank selected through `0xEF`. After a power cycle, the board returns to your power-on bank. It detects a power cycle when reset lasts at least 150 ms without the LPC clock.
 - `0xEF` value `0` starts the onboard BIOS at the next reset. See [D0 and the onboard BIOS](#d0-and-the-onboard-bios).
-- The firmware ignores a selection of an empty bank.
+- Selecting an empty bank has no effect.
 - If the selected bank is unavailable, the firmware checks the spare recovery BIOS, banks 1–4, ID 1 and then banks 5–12. Recovery mode has its own selection rules below.
 - A 256 KiB power-on bank runs from SRAM. Other banks run from flash, with a longer WAIT.
 
-- Recovery moved from `A` to `D`, because the loader's boot kernel uses `A` to read the end of
-  the loader. The firmware converts an r0.8.0 power-on choice of recovery.
+- Loader uses `A` to read the end of its image. If you selected the recovery BIOS at power-on in r0.8.0, the firmware moves that selection to `D`.
 
 ### Recovery mode
 
@@ -63,7 +60,7 @@ The [Recovery application](../Recovery/README.md) boots from the USB-only `rescu
 
 The [failure counter](main/recovery.c) accepts mixed failures and counts each attempt once. For a normal Loader start, the first processed application command marks Loader alive. A later hang may require manual entry. A boot image that never sends EOS commands can be mistaken for a failed Loader.
 
-After a failed start sequence, use **Restart** inside Recovery to return to a normal boot. When installing a fallback BIOS, select **Start this BIOS at power-on**, choose **Restart** and allow the BIOS to settle. The firmware saves the cleared score during a quiet interval. A Loader repair also clears the score. Holding BOOT again for five seconds cancels a pending request or clears the failed-start state. A missing Loader will still require repair.
+After repeated Loader failures, use **Restart** in Recovery to try a normal boot. Firmware r0.14.1 fixed an issue that could prevent a BIOS selected in Recovery from staying selected after a cold start. When installing a fallback BIOS, select **Start this BIOS at power-on**, choose **Restart** and allow the BIOS to settle. The firmware saves the cleared score during a quiet interval. A Loader repair also clears the score. Holding BOOT again for five seconds cancels a pending request or clears the failed-start state. A missing Loader will still require repair.
 
 ### Install the loader
 
@@ -77,9 +74,9 @@ A firmware-only update writes the bootloader, partition table and application. I
 
 ### Choose a bank without a PC
 
-While the console is on, press **BOOT** on the module for about half a second, then release it. The
-LED then shows the color of the next filled bank for two seconds. The loader is part of the cycle and has no color. That bank starts at the next power-on.
-Don't hold **BOOT** while you turn on the console, because the module then waits for a download.
+With the console running, press **BOOT** for about half a second and release it. The LED shows the next occupied bank’s color for two seconds. Each press advances the selection. Loader is also in the cycle and has no color. Your selection takes effect the next time you power on.
+
+Holding **BOOT** while you turn on the console puts the module in download mode.
 
 ## LED
 
@@ -100,11 +97,9 @@ Don't hold **BOOT** while you turn on the console, because the module then waits
 | 2 | 10–25 ns |
 | 3 | 20–30 ns |
 
-The firmware starts with the setting that served the most reads in saved traces. Settings that
-haven't been tried come before settings that never worked. A setting that has worked before gets
-two tries in a row, and another after each other setting. If a reset
-follows an attempt that didn't load the BIOS, it tries the next one. To use one setting for every attempt, set **Launch replies this many CPU cycles early** in
-`idf.py menuconfig` to that number. The default, `4`, chooses from the saved traces.
+Leave **Launch replies this many CPU cycles early** at `4` in `idf.py menuconfig` for automatic timing. To lock the timing, choose a setting from the table.
+
+Automatic timing starts with the setting that served the most reads in saved traces. After a failed boot and reset, the firmware moves to the next attempt. It tries new settings before those that have always failed. A previously successful setting gets two tries in a row and another try after each alternative.
 
 ## How a read works
 
@@ -139,17 +134,13 @@ Their table is page 1 of ID `F`, `bank_more_t` in `main/banks.h`. In page 0, a p
 | `0x3C` | Bank 5–12 that commands use |
 | `0x3D` | Bank 5–12 that `0xEF` value `E` serves |
 
-The Loader writes each bank in three steps.
+Loader writes each bank in three steps.
 
-1. **Stage:** it sends up to 256 KiB to SRAM, one page at a time, in chunks of 16 bytes. The
-   board reports its position and a sum after each chunk, so only a bad chunk is sent again.
-   The board also checks a CRC-32 of each page.
-2. **Commit:** one command for each 64 KiB block. The board checks a CRC-32 of the block, then
-   erases, writes, and compares by itself. It answers nothing meanwhile, and the loader stays
-   off the bus.
-3. **Result:** `0x06` holds the status, and `0x24` holds the reason for a refusal.
+1. **Stage the image.** Loader sends up to 256 KiB to SRAM, one page at a time. The board returns a position and checksum for each 16-byte chunk so Loader can retry just that chunk. The board also checks each page’s CRC-32.
+2. **Write the blocks.** Loader sends one command per 64 KiB block. The board checks the block’s CRC-32, then erases, writes and compares the data. The board can’t answer requests during this step, so Loader stays off the bus.
+3. **Check the result.** Register `0x06` holds the status. If the board refused the command, `0x24` explains why.
 
-Before a launch, the loader compares a CRC-32 of what the board will serve with one of the flash.
+Before launching, Loader compares the CRC-32 of the image the board will serve with the CRC-32 of the image in flash.
 
 Loader 0.3.0 and later need these commands. Older loaders still work with this firmware.
 
@@ -251,13 +242,10 @@ The [partition file](partitions.csv) defines the physical offsets. Bank 0 in the
 | SERIRQ | 20 | Reserved | Reserved |
 | Recovery bridge | 22 | Optional, normally open | Optional, normally open |
 
-- SERIRQ (pin 16 of the LPC header) is for research into a way for the board to signal the Xbox,
-  for example for wireless controllers. The firmware doesn't configure or drive GPIO 20. Leave
-  out its 22 Ω resistor. 1.0 to 1.3 consoles accept SERIRQ. 1.4 and 1.6 need a modification.
+- Leave SERIRQ (LPC pin 16) disconnected. The firmware leaves GPIO20 unused, so omit the 22 Ω resistor at R1. Xbox 1.0–1.3 boards support SERIRQ directly. Using it on 1.4 or 1.6 would require a hardware modification.
 - The carrier needs no 1.6 switch. Leave GPIO17 (RX) unconnected. The [Recovery pads](../PCB/README.md#recovery-bridge) connect GPIO22 to ground when closed.
 - A 1.6 needs an LPC rebuild that includes LFRAME# at pin 3 of the LPC header.
-- Don't connect D0 to LFRAME#. OpenXenium installs do that on a 1.6, but this board holds D0
-  low all the time, which would block the bus.
+- **Never connect D0 to LFRAME#.** Holding LFRAME# low would block the bus.
 
 ### D0 and the onboard BIOS
 
@@ -277,7 +265,7 @@ Xyclops. The board does the same on every console, as ModXo does, so there is no
 
 ## LED colors
 
-Progress now outranks faults. The saved trace holds the fault details.
+The LED shows how far startup got. For details about a fault, check the [saved traces](#saved-traces).
 
 | Color | Meaning |
 |---|---|
@@ -294,7 +282,7 @@ Progress now outranks faults. The saved trace holds the fault details.
 | Rainbow | Recovery mode runs, or starts at the next power-on |
 | Off | The onboard BIOS runs, or Xbox software turned the LED off |
 
-No color confirms a boot.
+Even a green LED only tells you how many reads the board served. The Xbox can still hang after that point.
 
 ## Saved traces
 
@@ -311,13 +299,11 @@ The firmware saves traces only if USB is disconnected. Leave the console on for 
 
 ## Known limits
 
-- The supplied 11 ns post-pause replay lost four of 1,500 reads at scan wrap. See [validation](../docs/README.md#validation) for the other cases.
+- The LPC simulation shows [missed reads after a pause](../docs/README.md#offline-observations) at scan wrap with an 11 ns delay.
 - The service loop does not use LFRAME# for command detection or aborts. The startup check records whether the pin went high.
-- Darkone83 confirmed r0.14.3 works as expected. Polled serial and TSOP handoff have no separate test results. For repeatable bridge checks, see the [Recovery test procedure](../docs/README.md#recovery-bridge-check).
-- If Loader hangs after its first command, use the five-second **BOOT** hold or the Recovery bridge at the next power-on.
+- If Loader hangs after its first command, hold **BOOT** for five seconds or [use the Recovery bridge](../docs/README.md#recovery-bridge-check) on the next cold start.
 - The first WAIT of a Super I/O read at `0x2E` or `0x2F` comes up to three LCLKs late, which is the LPC limit.
   Serial port reads come up to two late. BIOS and bank reads didn't change.
 - The Xbox WAIT limit is unmeasured. WAIT is 31 LCLKs at most from SRAM in simulation. A flash
   miss that takes 1.2 µs makes it 70 LCLKs (2.1 µs), and one of 2.1 µs makes it 100 (3 µs).
-  Earlier Xbox tests covered 512 KiB and 1 MiB images in banks 5–12 on r0.14.1. Record the bank number and image size when repeating those checks.
 - The firmware updates the LED only when the bus has been quiet for about 2 ms. During Loader or Recovery startup, it defers LED updates until the first command or color request, or about five seconds of bus inactivity.

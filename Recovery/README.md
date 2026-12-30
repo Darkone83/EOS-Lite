@@ -1,8 +1,10 @@
 # EOS Lite Recovery 0.1.0
 
-Recovery lets you reinstall Loader or start a replacement BIOS when Bank 0 fails. Darkone83 confirmed that r0.14.3 works as expected on original Xbox hardware. See the [hardware results and bridge procedure](../docs/README.md#validation).
+If Loader won’t start from Bank 0, use Recovery to [reinstall Loader](#repair-the-loader) or [boot a fallback BIOS](#install-a-fallback-bios).
 
-**Web Manager includes Recovery in Stage board.** If you staged [RC1](../docs/EOS-Lite-RC1-Release-Notes.md), the application is already installed. To replace only that image over USB, use [Web Manager → Repair → Recovery application](../tools/README.md#web-manager). For a local build, choose the correct target in Desktop Manager 1.4 below.
+If you used **Stage board** in Web Manager to install [RC1](../docs/EOS-Lite-RC1-Release-Notes.md), you already have Recovery. To replace just the application over USB, use [Web Manager → Repair → Recovery application](../tools/README.md#web-manager).
+
+**Installing your own build?** Choose **Board → Recovery mode** in Desktop Manager 1.4. The two recovery options write to different places.
 
 | Desktop Manager target | Purpose |
 | --- | --- |
@@ -26,25 +28,31 @@ python tools/eos_lite_manager.py -p COM9 recovery-mode EOS-Lite-Recovery-0.1.0.b
 
 ## Enter Recovery
 
-- **Recovery bridge (r0.14.3).** With the console off and USB disconnected, close the [Recovery pads](../PCB/README.md#recovery-bridge) to connect GPIO22 to ground. The next cold start selects the installed Recovery application even if the configured boot target is a BIOS. If the application is missing, a brief red indication can precede a normal boot. Install the application over USB before trying again.
+- **Recovery bridge (r0.14.3).** Unplug the Xbox and disconnect USB. Bridge the [Recovery pads](../PCB/README.md#recovery-bridge) to connect GPIO22 to ground. On the next cold start, the Xbox will boot Recovery even if you normally boot straight into a BIOS. If the LED briefly turns red and the console boots normally, check that Recovery is installed. If it’s missing, install it over USB before trying again.
 - **Automatic.** When Loader is the power-on choice, a missing Loader or an interrupted update with no valid header can start Recovery immediately. Repeated failed starts also trigger it. Three attempts that load the kernel without an application command or twelve early failures reach the threshold. Mixed failures accumulate points. See the [firmware rules](../ESP32%20C6/README.md#recovery-mode).
 - **Manual.** With the console already running, hold BOOT for five seconds until the LED shows a rainbow. Release it, then power-cycle the console. A red indication after the hold means the board found no installed Recovery image. Use manual entry if Loader hangs after issuing its first command.
 
-**Leaving bridge mode.** Choose **Restart** to try the configured Loader or BIOS once. A closed bridge requests Recovery at every cold start. Power down and disconnect USB before reopening the bridge. The BOOT button cannot override a closed bridge. Automatic Recovery can still start if Loader needs repair.
+**Leaving bridge mode.** Choose **Restart** to try Loader or your selected BIOS once. As long as the bridge is closed, each cold start requests Recovery. The BOOT button can’t override it. Unplug the Xbox and disconnect USB before removing the bridge. Automatic Recovery can still start if Loader needs repair.
 
 ## Repair the Loader
 
-1. On a trusted LAN, open the address shown on the Xbox. This is the Xbox's own Recovery page. Select the packed **Loader** image there. The upload stays in RAM, so this path works without a hard drive.
-2. Alternatively, choose **Install EOS Lite or a BIOS** and open the packed Loader from the Xbox hard drive. FTP can copy a file to the drive first. Both FTP username and password are `xbox`.
-3. Confirm the target. Recovery writes the Loader region, writes its header page last, checks the complete region by CRC and selects Loader for power-on. Leave the console powered until the operation finishes.
-4. Choose **Restart**. Confirm Loader starts and the existing banks are listed. If an update was interrupted, re-enter Recovery and repeat the installation with a known-good image.
+You can install the packed **Loader** image from your web browser or the Xbox hard drive.
+
+- **Web browser.** On a trusted local network, open the address shown on the Xbox and select the image on the Recovery page. The upload stays in RAM, so you can repair Loader without a hard drive.
+- **Xbox hard drive.** Choose **Install EOS Lite or a BIOS** and open the image. If needed, copy the file to the Xbox by FTP first. The username and password are both `xbox`.
+
+Confirm the target and leave the Xbox powered on. Recovery writes the header page last, checks the entire Loader region by CRC and sets Loader as the power-on target.
+
+When the repair finishes, choose **Restart**. Check that Loader starts and lists your existing banks. If the update was interrupted, return to Recovery and repeat the installation with a known-good image.
 
 ## Install a fallback BIOS
 
-Recovery 0.1.0 programs banks **1–4**. Choose any of those for 256 KiB, bank 1 or 3 for 512 KiB, or bank 1 for 1 MiB. Check which occupied banks will be replaced. Enable **Start this BIOS at power-on** for persistent fallback, especially when you entered with the bridge. Select **Restart** from Recovery and let the BIOS start before testing a cold boot. This gives the firmware time to save the cleared failure count.
+Recovery 0.1.0 can write to **banks 1–4**. For a 256 KiB BIOS, choose any of those banks. For 512 KiB, start at bank 1 or 3. For 1 MiB, start at bank 1. Check which banks you’ll overwrite before continuing.
+
+To keep booting this BIOS, enable **Start this BIOS at power-on**, especially if you used the Recovery bridge. Choose **Restart** and let the BIOS start before you power off. This gives the firmware time to save the cleared failure count.
 
 Recovery cannot repair a damaged C6 application or replace its own rescue partition through the Xbox. In that case, use [USB programming](../tools/README.md#usb-programming).
 
 ## License
 
-EOS Lite Recovery is distributed as a combined program under the [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt), without warranty. Darkone83’s original contributions remain available under the [MIT license](../LICENSE). See the [component notices](../3rd-party/README.md) and [source and binary distribution terms](../docs/LICENSE-NOTES.md#source-and-binary-distribution).
+EOS Lite Recovery is distributed as a combined program under the [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt), without warranty. Original EOS Lite contributions remain available under the [MIT license](../LICENSE). See the [component notices](../3rd-party/README.md) and [source and binary distribution terms](../docs/LICENSE-NOTES.md#source-and-binary-distribution).

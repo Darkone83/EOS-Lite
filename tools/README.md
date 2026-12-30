@@ -14,11 +14,11 @@ Open [EOS Lite Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or
 
 Before writing, check the versions in the review screen. **Stage board** and **Repair** can replace newer versions. Keep the tab open and USB connected through **Write & verify**. Unplug USB before reconnecting the Xbox.
 
-For your own BIOS images, use [Loader](../Loader/README.md#working-with-banks) or Desktop Manager. The web pages served by [Loader](../Loader/README.md) and [Recovery](../Recovery/README.md#repair-the-loader) run on the Xbox over the local network. The USB Web Manager does not accept BIOS uploads.
+**Flashing your own BIOS?** Use [Loader](../Loader/README.md#working-with-banks) or Desktop Manager. Web Manager handles the board over USB and doesn’t accept BIOS uploads. [Loader](../Loader/README.md) and [Recovery](../Recovery/README.md#repair-the-loader) each have their own web page that you can open over your local network while the app is running on the Xbox.
 
 ## EOS Lite Manager 1.4
 
-Use this desktop application for local builds, partition migrations, BIOS imports and exports, and full flash restores. The commands and installation warnings below apply to Desktop Manager 1.4.
+Use Desktop Manager to install a local build, migrate an older board, import or export a BIOS, or restore a full backup.
 
 Use Python 3.9 or newer. From the repository root, run `python tools/eos_lite_manager.py`. This launcher uses the [same Manager](../ESP32%20C6/tools/eos_lite_manager.py) that ships with the standalone firmware source. The desktop launchers live beside it.
 
@@ -33,7 +33,7 @@ On macOS, Control-click the launcher and choose **Open** on first use. On Linux 
 
 **Disconnect the carrier from the Xbox before attaching USB.** Back up an existing board first. Use **Install firmware** or **Update** and select `eos_lite.bin` from a [local ESP-IDF build](../ESP32%20C6/README.md#install-a-local-build-with-manager). Manager looks for the matching bootloader and partition files in the build tree or alongside that file. Disconnect USB before returning the carrier to the console.
 
-**For Recovery, use Board → Recovery mode.** Dragging a packed 2 MiB file onto the window invokes Loader installation even if the product tag says Recovery. Installing a recovery BIOS from **Add BIOS** does something different. See [Recovery targets](../Recovery/README.md).
+**To install the Recovery app, choose Board → Recovery mode.** If you drag a packed 2 MiB file onto the window, Manager starts a Loader install even when the file is tagged as Recovery. **Add BIOS → recovery** writes the [spare recovery BIOS](../Recovery/README.md) to a separate bank.
 
 ### Command line
 
@@ -67,7 +67,7 @@ Choose **Board → Back up** to save an 8 MiB `full-flash.bin` and individual po
 | First Loader install | Writes the upper 1 MiB of the packed image to Bank 0 and selects Loader at power-on. |
 | Install Recovery mode | Writes the separate rescue region. Leaves the Loader, settings and BIOS banks intact. |
 | [Repair Loader from Recovery](../Recovery/README.md#repair-the-loader) | Rewrites Loader in place, retains user BIOS banks and selects Loader at power-on. |
-| [Replace Loader from the dashboard](../Updater/README.md#update-loader) | Updater 0.1.0 writes the upper 1 MiB of a tagged Loader package to Bank 0. It preserves BIOS banks and Loader settings. Updater passed testing on original Xbox hardware. |
+| [Replace Loader from the dashboard](../Updater/README.md#update-loader) | Updater 0.1.0 writes the upper 1 MiB of a tagged Loader package to Bank 0. Your BIOS banks and Loader settings stay intact. |
 | Replace an installed Loader with Desktop Manager | **Backs up and erases the whole flash.** Reinstalls firmware and Loader. Desktop Manager restores a recognized rescue image when the target layout supports it. Reflash your BIOS files, including the spare recovery BIOS, and reconfigure names, colors and Loader settings. |
 | Restore a complete backup | **Erases the board** and writes the saved flash, including the previous partition layout, firmware, Loader and banks. |
 
@@ -110,4 +110,4 @@ Updater 0.1.0 checks the minimum firmware before installing Loader. Desktop Mana
 
 ## Offline use
 
-For a file-backed test, substitute `--image working-copy.bin` for `-p COM9` and use a copy of an 8 MiB dump. Write operations change that copy. Keep the original backup separate.
+To work with an 8 MiB backup without connecting a board, make a copy named `working-copy.bin`. Replace `-p COM9` with `--image working-copy.bin` in the commands above. Write operations change that file, so keep the original backup separate.
