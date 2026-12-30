@@ -75,18 +75,20 @@ If backup fails, Manager stops before erasing during a Loader replacement. To re
 
 ## Loader packaging
 
-Loader and Recovery use complete **2 MiB Xenium templates**. [Updater](../Updater/README.md) runs as an XBE from the dashboard. Supply a compatible template and the RXDK output from [Loader](../Loader/README.md) or [Recovery](../Recovery/README.md). Keep [eos_tag.py](eos_tag.py) beside both packers. Select the packer by boot template version, independently of the console revision.
+Use the **Xenium build of PrometheOS** as the base for both [Loader](../Loader/README.md) and [Recovery](../Recovery/README.md). Supply the complete 2 MiB Xenium image and the RXDK output for the application you are packing. [Updater](../Updater/README.md) runs separately as an XBE from the dashboard.
 
-**RC1 uses C6 firmware r0.14.3.** Pack both applications with the PrometheOS 1.5.0 template.
+Confirm that the PrometheOS build targets Xenium before packing. The scripts do not verify the target. Select the packer by PrometheOS version, independently of the Xbox motherboard revision. Keep [eos_tag.py](eos_tag.py) beside both packers.
 
-| PrometheOS template | Packer | XBE bank | Minimum C6 firmware |
+**RC1 (r0.14.3) uses the Xenium build of PrometheOS 1.5.0.**
+
+| PrometheOS Xenium build | Packer | XBE bank | Minimum C6 firmware |
 | --- | --- | --- | --- |
 | 1.5.0 (RC1) | [eos_pack.py](eos_pack.py) · raw LZ4 | 512 KiB | Loader r0.11.0 · Recovery r0.14.1 |
 | 1.6.0 | [eos_pack_v2.py](eos_pack_v2.py) · LZX | 608 KiB | r0.14.4 for both |
 
-The bank sizes include the 8-byte descriptor. For a 1.6.0 template, run the pack and verify commands with `tools/eos_pack_v2.py` on Windows with `makecab.exe` and `expand.exe` available.
+The bank sizes include the 8-byte descriptor. For the Xenium build of PrometheOS 1.6.0, run the pack and verify commands with `tools/eos_pack_v2.py` on Windows with `makecab.exe` and `expand.exe` available.
 
-For RC1, run these commands from the tree root with a 1.5.0 template and separate input and output files. Keep the product and version arguments to tag each image.
+For RC1, run these commands from the tree root. Replace `template.bin` with the path to your 1.5.0 Xenium image. Use separate input and output files. Keep the product and version arguments to tag each image.
 
 ```sh
 python -m pip install lz4

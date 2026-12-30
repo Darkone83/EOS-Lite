@@ -17,7 +17,7 @@ Updater runs from an Xbox dashboard. Use it to replace an installed Loader, mana
 
 ## Update Loader
 
-**For RC1 (r0.14.3), use a Loader built with PrometheOS 1.5.0.** Updater reads the [minimum firmware in the Loader tag](../tools/README.md#product-tags). It rejects newly tagged PrometheOS 1.6.0 images on r0.14.3 because they require r0.14.4 or newer. Check the template manually for older packages whose tags may omit this requirement.
+**For RC1 (r0.14.3), use a Loader packed with the Xenium build of PrometheOS 1.5.0.** Updater reads the [minimum firmware in the Loader tag](../tools/README.md#product-tags). Loader images packed with the Xenium build of PrometheOS 1.6.0 require r0.14.4 or newer. Updater rejects those images on RC1 when the tag records that minimum. For older packages, confirm the template target and version manually.
 
 Before updating, save a full flash backup over USB and confirm Recovery is installed. Web Manager includes Recovery when you use **Stage board**. For a desktop installation, use **Board → Recovery mode**. If Recovery is absent, a power failure during an update may require USB repair.
 

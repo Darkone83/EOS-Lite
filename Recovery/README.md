@@ -12,7 +12,7 @@ Recovery lets you reinstall Loader or start a replacement BIOS when Bank 0 fails
 ## Build and install
 
 1. With Visual Studio and RXDK, set `RXDK_LIBS` to the SDK root including its trailing backslash. Open [EOS-Lite-Recovery.slnx](EOS-Lite-Recovery.slnx) and build **Release / x86**. The [project](EOS/EOS.vcxproj) copies the XBE to `EOS/Release/Build/EOSLiteRecovery/default.xbe`.
-2. For RC1 (r0.14.3), run the commands below from the source tree root with your own complete 2 MiB PrometheOS 1.5.0 Xenium template. PrometheOS 1.6.0 requires the [Windows LZX packer](../tools/README.md#loader-packaging) and C6 firmware r0.14.4 or newer.
+2. For RC1 (r0.14.3), use the **Xenium build of PrometheOS 1.5.0**. Run the commands below from the source tree root, replacing `template.bin` with the path to the complete 2 MiB Xenium image. The Xenium build of PrometheOS 1.6.0 requires the [Windows LZX packer](../tools/README.md#loader-packaging) and C6 firmware r0.14.4 or newer.
 3. Disconnect the board from the Xbox and connect it over USB. Make a [full backup](../tools/README.md#backups-and-loader-updates). Use **Board → Recovery mode** or the last command below, substituting your port.
 
 ```sh

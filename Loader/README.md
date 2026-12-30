@@ -8,7 +8,7 @@ Use [firmware r0.14.3](../ESP32%20C6/README.md) and [Manager 1.4](../tools/READM
 
 1. Install Visual Studio with RXDK. Set `RXDK_LIBS` to the folder containing `include`, `lib` and `bin`. Include the trailing backslash.
 2. Open [EOS-Lite-Loader.slnx](EOS-Lite-Loader.slnx). Build **Release / x86**. The [project](EOS/EOS.vcxproj) uses Win32 and copies the result to `EOS/Release/Build/EOSLite/default.xbe`.
-3. For RC1 (r0.14.3), run the commands below from the source tree root with your own complete 2 MiB PrometheOS 1.5.0 Xenium template. PrometheOS 1.6.0 requires the [Windows LZX packer](../tools/README.md#loader-packaging) and C6 firmware r0.14.4 or newer.
+3. For RC1 (r0.14.3), use the **Xenium build of PrometheOS 1.5.0**. Run the commands below from the source tree root, replacing `template.bin` with the path to the complete 2 MiB Xenium image. The Xenium build of PrometheOS 1.6.0 requires the [Windows LZX packer](../tools/README.md#loader-packaging) and C6 firmware r0.14.4 or newer.
 
 ```sh
 python -m pip install lz4

@@ -30,9 +30,9 @@ EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero.
 4. Wait for verification to finish, then unplug USB before fitting the carrier. Leave the Recovery pads open. A new board boots into Loader. An existing board keeps its configured power-on target.
 5. Use [Loader](Loader/README.md#working-with-banks) or [Desktop Manager](tools/README.md#usb-programming) to program your own BIOS. Web Manager does not accept BIOS uploads. [Updater](Updater/README.md) runs separately from the Xbox dashboard.
 
-**Building from source?** [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Use Desktop Manager to install your own BIOS or [packed Loader](Loader/README.md#install-or-replace), then install [Recovery](Recovery/README.md#build-and-install) through **Board → Recovery mode**. Supply your own compatible boot template or BIOS. This repository contains no compiled firmware, packed Xbox application or SDK.
+**Building from source?** [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Use Desktop Manager to install your own BIOS or [packed Loader](Loader/README.md#install-or-replace), then install [Recovery](Recovery/README.md#build-and-install) through **Board → Recovery mode**. This repository contains no compiled firmware, packed Xbox application or SDK.
 
-**Packing for RC1 (r0.14.3).** Use a PrometheOS 1.5.0 Xenium template for both Loader and Recovery. Images built with PrometheOS 1.6.0 require C6 firmware r0.14.4 or newer. See the [packer compatibility table](tools/README.md#loader-packaging).
+**Packing for RC1 (r0.14.3).** Loader and Recovery both use the **Xenium build of PrometheOS 1.5.0** as their base. Supply your own complete 2 MiB Xenium image as the packing template. The Xenium build of PrometheOS 1.6.0 requires C6 firmware r0.14.4 or newer. See the [packer compatibility table](tools/README.md#loader-packaging).
 
 ## What fits on the board
 
