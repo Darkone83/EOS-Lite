@@ -7,7 +7,7 @@
 **A compact original Xbox modchip by Darkone83**  
 Firmware **r0.14.3** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
 
-**[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · [RC1 release notes](docs/EOS-Lite-RC1-Release-Notes.md) · [USB setup guide](tools/README.md#web-manager)
+**[Bare-wire installation](#bare-wire-installation)** · **[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · [RC1 release notes](docs/EOS-Lite-RC1-Release-Notes.md) · [USB setup guide](tools/README.md#web-manager)
 
 EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero. Use the Xbox Loader to switch between images, program banks and set their LED colors. You can also boot a selected BIOS directly. Use [Updater](Updater/README.md) from a dashboard to replace Loader or save a bank backup to the Xbox hard drive. The desktop Manager handles USB programming and full flash backups.
 
@@ -24,15 +24,23 @@ EOS Lite boots an original Xbox from a BIOS stored on a Waveshare ESP32-C6-Zero.
 
 **Upgrading from r0.12.1 or changing the flash layout?** Use Desktop Manager 1.4 and follow the [migration steps](docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121). Web Manager can stage an erased board or a board with a matching EOS Lite layout.
 
-1. Check the [carrier and wiring](PCB/README.md). Xbox 1.6 requires a rebuilt LPC connection including LFRAME# at pin 3. Leave D0 disconnected on that revision.
-2. **Disconnect the carrier from the Xbox before attaching USB.** Open [Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge and choose **Connect USB**. On an existing board, use **Backup** first and keep the file private.
+1. Choose a [bare-wire installation](#bare-wire-installation) or the [V1.1 carrier PCB](PCB/README.md#v11-production-files). Xbox 1.6 requires an LPC rebuild including LFRAME# at pin 3. Leave D0 disconnected on that revision.
+2. **Program the ESP32-C6-Zero before wiring it to the Xbox.** For an existing install, disconnect the module from the Xbox before attaching USB. Open [Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge and choose **Connect USB**. On an existing board, use **Backup** first and keep the file private.
 3. Choose **Stage board** to install firmware, Loader and Recovery together. Review the versions before **Write & verify**. Staging preserves BIOS banks and startup settings on matching layouts, but it can replace newer components.
-4. Wait for verification to finish, then unplug USB before fitting the carrier. Leave the Recovery pads open. A new board boots into Loader. An existing board keeps its configured power-on target.
+4. Wait for verification to finish, then unplug USB. With the Xbox unplugged, wire the module or fit the carrier. Leave GPIO22 (Recovery) open for normal startup. A new board boots into Loader. An existing board keeps its configured power-on target.
 5. Use [Loader](Loader/README.md#working-with-banks) or [Desktop Manager](tools/README.md#usb-programming) to program your own BIOS. Web Manager does not accept BIOS uploads. [Updater](Updater/README.md) runs separately from the Xbox dashboard.
 
 **Building from source?** [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Use Desktop Manager to install your own BIOS or [packed Loader](Loader/README.md#install-or-replace), then install [Recovery](Recovery/README.md#build-and-install) through **Board → Recovery mode**. This repository contains no compiled firmware, packed Xbox application or SDK.
 
 **Packing for RC1 (r0.14.3).** Loader and Recovery both use the **Xenium build of PrometheOS 1.5.0** as their base. Supply your own complete 2 MiB Xenium image as the packing template. The Xenium build of PrometheOS 1.6.0 requires C6 firmware r0.14.4 or newer. See the [packer compatibility table](tools/README.md#loader-packaging).
+
+## Bare-wire installation
+
+You can wire the **Waveshare ESP32-C6-Zero (8 MiB)** directly to the Xbox LPC header without a carrier PCB. You’ll need hookup wire, four 22 Ω resistors and one SS14 diode. [Flash the module first](#getting-started), then disconnect USB and unplug the Xbox before soldering.
+
+**[Parts, pin-by-pin wiring and Xbox revision checks](PCB/README.md#bare-wire-installation)** · [Open the full-size wiring diagram](images/EOS-Lite-Wiring.svg)
+
+[![EOS Lite bare-wire installation showing the ESP32-C6-Zero and Xbox LPC header, resistor and diode placement, and D0 wiring by Xbox revision](images/EOS-Lite-Wiring.svg)](images/EOS-Lite-Wiring.svg)
 
 ## What fits on the board
 
@@ -63,10 +71,10 @@ A 512 KiB image uses two adjacent slots and a 1 MiB image uses four. A full set 
 | [Recovery](Recovery/README.md) | Standalone Xbox repair application |
 | [Updater](Updater/README.md) | Dashboard app for Loader updates, bank management and hard drive backups |
 | [tools](tools/README.md) | Manager launcher, local LZ4 and LZX packers, and product tags |
-| [PCB](PCB/README.md) | V1.1 manufacturing files, GPIO22 Recovery pads and the archived V1.0 prototype |
+| [PCB](PCB/README.md) | [Bare-wire installation](PCB/README.md#bare-wire-installation), V1.1 carrier files, Recovery pads and the V1.0 prototype |
 | [3rd-party](3rd-party/README.md) | License texts and credits for third-party code and fonts |
 | [docs](docs/README.md) | Validation, known issues, roadmap and licensing notes |
-| [images](images/) | EOS Lite and Darkone83 / Valkitti artwork |
+| [images](images/) | [LPC wiring diagram](images/EOS-Lite-Wiring.svg), EOS Lite logo and Darkone83 / Valkitti artwork |
 
 ## Credits and licensing
 

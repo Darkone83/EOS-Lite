@@ -1,8 +1,43 @@
-# EOS Lite carrier
+# EOS Lite wiring and carrier PCB
 
-The carrier fits a Waveshare ESP32-C6-Zero with 8 MiB flash to the original Xbox LPC header. The Xbox supplies 5 V during normal operation. Disconnect the carrier from the Xbox for USB programming.
+**[Bare-wire installation](#bare-wire-installation)** · [Full-size wiring diagram](../images/EOS-Lite-Wiring.svg) · [V1.1 carrier files](#v11-production-files) · [Recovery bridge](#recovery-bridge)
+
+## Bare-wire installation
+
+Wire the **Waveshare ESP32-C6-Zero (8 MiB)** directly to the original Xbox LPC header. No carrier PCB is required. Gather insulated hookup wire, **four 22 Ω resistors** (one per LAD line) and **one SS14 Schottky diode**.
+
+**[Flash the module over USB](../README.md#getting-started) before soldering.** Disconnect USB and unplug the Xbox from AC power before wiring. For later USB programming, disconnect the module from the Xbox first.
+
+[![Bare-wire pinout with the ESP32-C6-Zero component side up and the Xbox LPC header viewed from above, pin 1 at lower right](../images/EOS-Lite-Wiring.svg)](../images/EOS-Lite-Wiring.svg)
+
+### Wire the LPC header
+
+Hold the module component side up with USB-C at the top. View the Xbox motherboard from above and orient the LPC header with **pin 1 at the lower right**. The GP labels in the diagram are GPIO numbers.
+
+| Xbox LPC pin | Signal | ESP32-C6-Zero | Connection |
+| --- | --- | --- | --- |
+| 1 | LCLK | GPIO14 | Direct |
+| 2 and 12 | GND | GND | Connect both grounds |
+| 3 | LFRAME# | GPIO4 | Required on Xbox 1.6, optional on earlier boards |
+| 5 | LRESET# | GPIO5 | Direct |
+| 6 | 5 V | 5V | SS14 in series, **band toward the module’s 5V pad** |
+| 7 | LAD3 | GPIO3 | 22 Ω in series |
+| 8 | LAD2 | GPIO2 | 22 Ω in series |
+| 10 | LAD1 | GPIO1 | 22 Ω in series |
+| 11 | LAD0 | GPIO0 | 22 Ω in series |
+
+Leave the module’s **3V3** pad open. Leave LPC pins 4, 9, 13, 14, 15 and 16 unwired to the module. This includes SERIRQ (pin 16). The firmware uses polled serial, so leave GPIO20 open.
+
+### Check your Xbox revision
+
+- **Xbox 1.0–1.5** — Connect GPIO18 to the motherboard D0 point, which is separate from the LPC header. This lets Loader select the onboard BIOS. Permanently grounding D0 prevents that selection.
+- **Xbox 1.6** — Rebuild the LPC port, including LFRAME# at pin 3. Connect pin 3 to GPIO4 and leave GPIO18 disconnected. **Never connect D0 to LFRAME#.**
+
+For normal startup, leave **GPIO22** open. To start an installed [Recovery image](../Recovery/README.md#build-and-install), unplug the Xbox and disconnect USB, then temporarily bridge GPIO22 to GND before the next cold boot. Disconnect power again before removing the bridge.
 
 ## V1.1 production files
+
+The V1.1 carrier provides the connections shown above for the Waveshare ESP32-C6-Zero. The Xbox supplies 5 V during normal operation. Disconnect the carrier from the Xbox for USB programming.
 
 **Use the files in this directory for V1.1.** Both revisions have the same filenames. Keep the fabrication ZIP, bill of materials, placement data and schematic from the same revision together. The [V1.0 prototype](#archived-v10-prototype) is here for historical reference.
 
