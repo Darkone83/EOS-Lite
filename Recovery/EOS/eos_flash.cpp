@@ -38,7 +38,9 @@
 #define OP_CRC       7
 #define OP_CRC_FLASH 8
 
-#define IDX_TRANSFER 0x38       // 2 if the last three are available
+#define IDX_TRANSFER 0x38       // 2: the last three are available. 5: banks 5 to 12
+#define IDX_MORE     0x3C       // which of banks 5 to 12 area 0xE means, 0 to 7
+#define ID_MORE      0x0E
 
 #define IDX_MODE     0x3A       // why recovery mode runs
 #define IDX_NEXT     0x3B       // 1 = the next reset starts normally
@@ -61,6 +63,7 @@ static char s_version[12] = "not found";
 static int  s_canStage = 0;
 static int  s_canCrc = 0;
 static int  s_canLoader = 0;
+static int  s_canMore = 0;
 static void (*s_progress)(int permille) = 0;
 
 static int         s_op = 0, s_area = 0, s_page = 0;    // last command
@@ -161,22 +164,30 @@ int Flash_Present(void)
     s_canStage = readReg(IDX_TRANSFER, &proto) && proto >= 2;
     s_canCrc = s_canStage && proto >= 3;
     s_canLoader = s_canStage && proto >= 4;
+    s_canMore = s_canStage && proto >= 5;
     s_present = 1;
     return 1;
 }
 
 const char* Flash_Version(void) { Flash_Present(); return s_version; }
 
+// Banks 5 to 12 share one value of 0xEF.
+static unsigned char portValue(int bankEf)
+{
+    return (unsigned char)(bankEf < EOS_AREA_MORE ? bankEf & 0x0F : ID_MORE);
+}
+
 static int setTarget(int op, int bankEf, int page)
 {
     s_op = op;
-    s_area = bankEf & 0x0F;
+    s_area = bankEf;
     s_page = page;
     s_step = "setup";
     if (s_present == 0) s_present = -1;     // a miss at startup is not final
-    return Flash_Present() && s_canStage &&
+    return Flash_Present() && s_canStage && (bankEf < EOS_AREA_MORE || s_canMore) &&
         writeReg(IDX_OP, (unsigned char)op) &&
-        writeReg(IDX_BANK, (unsigned char)(bankEf & 0x0F)) &&
+        writeReg(IDX_BANK, portValue(bankEf)) &&
+        (bankEf < EOS_AREA_MORE || writeReg(IDX_MORE, (unsigned char)(bankEf - EOS_AREA_MORE))) &&
         writeReg(IDX_PAGELO, (unsigned char)(page & 0xFF)) &&
         writeReg(IDX_PAGEHI, (unsigned char)((page >> 8) & 0x1F));
 }
@@ -454,6 +465,7 @@ int Flash_Prepare(int bankEf)
     return slow(OP_SYNC, bankEf, 0, 0);
 }
 
+int Flash_CanMore(void) { return Flash_Present() && s_canMore; }
 int Flash_CanCrc(void) { return Flash_Present() && s_canCrc; }
 
 int Flash_BankCrc(int bankEf, int served, unsigned int* crc)
@@ -467,12 +479,12 @@ int Flash_Select(int bankEf)
 {
     int t;
     unsigned char active = 0;
-    if (!Flash_Present()) { io_out8(PORT_BANK, (unsigned char)bankEf); return 0; }
+    if (!Flash_Present()) { io_out8(PORT_BANK, portValue(bankEf)); return 0; }
     // A stray write must not start the onboard BIOS instead.
     if (!writeReg(IDX_STOCK, 0)) return 0;
     for (t = 0; t < 64; ++t) {
-        io_out8(PORT_BANK, (unsigned char)bankEf);
-        if (readReg(IDX_ACTIVE, &active) && active == (unsigned char)(bankEf & 0x0F)) return 1;
+        io_out8(PORT_BANK, portValue(bankEf));
+        if (readReg(IDX_ACTIVE, &active) && active == portValue(bankEf)) return 1;
     }
     return 0;
 }

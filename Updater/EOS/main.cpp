@@ -27,7 +27,7 @@
 
 enum {
     PH_SPLASH = 0, PH_MENU, PH_UPDATE, PH_READY, PH_BANKS, PH_BROWSE, PH_CONFIRM, PH_RENAME, PH_LED,
-    PH_BACKUPS, PH_TOOLS, PH_PICKBANK, PH_STATUS, PH_RESULT
+    PH_BACKUPS, PH_RESTORE, PH_TOOLS, PH_PICKBANK, PH_STATUS, PH_RESULT
 };
 enum { ASK_FLASH = 0, ASK_DELETE, ASK_RESTORE, ASK_DELBACKUP, ASK_SETTINGS, ASK_NAMES };
 
@@ -35,6 +35,7 @@ static int  s_phase = PH_SPLASH;
 static WORD s_was = 0;
 static DWORD s_start = 0;
 static int  s_menuSel = 0, s_updSel = 0, s_bankSel = 0, s_toolSel = 0, s_bkpSel = 0, s_pickSel = 0;
+static int  s_partSel = 0, s_noBackup = 0;     // what to restore. Install without a backup.
 
 static UpdVersion s_new;                // loader in g_image
 static int        s_fromNet = 0;
@@ -46,7 +47,7 @@ static char s_file[EOS_FILE_PATH_MAX] = "";
 static int  s_fileLen = 0;
 
 static int  s_ask = 0, s_askBack = PH_MENU;
-static int  s_backups[BKP_MAX], s_backupBanks[BKP_MAX], s_backupCount = 0;
+static int  s_backups[BKP_MAX], s_backupBanks[BKP_MAX], s_backupCount = 0, s_backupSlots = 0;
 
 static char s_result[160] = "";
 static int  s_resultOk = 0, s_resultBack = PH_MENU, s_offerRestart = 0;
@@ -174,6 +175,16 @@ static void download(void)
 static void installLoader(void)
 {
     int rc;
+    if (!s_noBackup) {
+        working("Back up the board", "The board is only read. This takes a few minutes.");
+        if (!Backup_Create()) {
+            char t[160];
+            int p = add(t, sizeof(t), 0, Backup_Text());
+            add(t, sizeof(t), p, " Nothing was installed.");
+            showResult(0, t, PH_READY);
+            return;
+        }
+    }
     working("Installing EOS Lite", DONT_TURN_OFF);
     Flash_OnProgress(onFlash);
     rc = Flash_WriteLoader(g_image + UPD_LOADER_AT);
@@ -221,9 +232,11 @@ static void updateScreen(WORD hit)
 
 static void readyScreen(WORD hit)
 {
+    static const char* const rows[2] = { "Back up, then install", "Install without a backup" };
     char t[EOS_FILE_PATH_MAX + 32], v[16];
-    int p, y = 130, order = s_installed == UPD_TAGGED ? Ver_Compare(&s_new, &s_have) : 1;
+    int p, y = 84, order = s_installed == UPD_TAGGED ? Ver_Compare(&s_new, &s_have) : 1;
     if (hit & BTN_B) { go(PH_UPDATE); return; }
+    if (hit & (BTN_DPAD_UP | BTN_DPAD_DOWN)) s_noBackup ^= 1;
     if (hit & BTN_START) { installLoader(); return; }
     Gfx_Begin(EOS_BG); Ui_Backdrop();
     Ui_TitleBar("READY TO INSTALL");
@@ -237,12 +250,14 @@ static void readyScreen(WORD hit)
         p = add(t, sizeof(t), 0, order > 0 ? "Replaces " : order < 0 ? "This is OLDER than the installed " : "Installs the same version again: ");
         Ver_Text(&s_have, v);
         add(t, sizeof(t), p, v);
-        Ui_TextCenteredFit(0, g_scrW, y + 72, t, order < 0 ? EOS_GLOW : EOS_WHITE);
+        Ui_TextCenteredFit(0, g_scrW, y + 62, t, order < 0 ? EOS_GLOW : EOS_WHITE);
     }
-    Ui_TextCenteredFit(0, g_scrW, y + 100, "Your BIOS banks stay in place.", EOS_WHITE);
+    Ui_TextCenteredFit(0, g_scrW, y + 88, "Your BIOS banks stay in place.", EOS_WHITE);
+    for (p = 0; p < 2; ++p) Ui_PillLeft(130, y + 126 + p * 46, g_scrW - 260, 38, 19, p == s_noBackup, rows[p]);
+    if (!s_noBackup) Ui_TextCenteredFit(0, g_scrW, y + 226, "The backup goes to " BKP_ROOT, EOS_DIM);
     if (!s_haveRecovery) {
-        Ui_TextCenteredFit(0, g_scrW, y + 148, "Recovery mode is not installed on this board.", EOS_GLOW);
-        Ui_TextCenteredFit(0, g_scrW, y + 172, "If the power fails now, you need a PC and USB to repair it.", EOS_GLOW);
+        Ui_TextCenteredFit(0, g_scrW, y + 260, "Recovery mode is not installed on this board.", EOS_GLOW);
+        Ui_TextCenteredFit(0, g_scrW, y + 284, "If the power fails now, you need a PC and USB to repair it.", EOS_GLOW);
     }
     Ui_Footer("START Install   B Cancel");
     Gfx_End();
@@ -335,7 +350,7 @@ static void bankRow(char* out, int cap, int idx)
         return;
     }
     Desc_Load(&lay);
-    add(out, cap, p, slot < EOS_DESC_SLOTS && lay.slot[slot].state == EOS_SLOT_SHADOW ? "[USED BY A LARGER BIOS]" : "[EMPTY]");
+    add(out, cap, p, !Bank_ListOk() ? "[NOT READ]" : slot < EOS_DESC_SLOTS && lay.slot[slot].state == EOS_SLOT_SHADOW ? "[USED BY A LARGER BIOS]" : "[EMPTY]");
 }
 
 static void ask(int what, int back) { s_ask = what; s_askBack = back; go(PH_CONFIRM); }
@@ -427,7 +442,7 @@ static void confirmed(void)
     }
     else if (s_ask == ASK_RESTORE) {
         working("Restore a backup", DONT_TURN_OFF);
-        i = Backup_Restore(s_backups[s_bkpSel - 1]);
+        i = Backup_Restore(s_backups[s_bkpSel - 1], s_partSel == 0 ? BKP_BANKS | BKP_SETTINGS : s_partSel == 1 ? BKP_BANKS : BKP_SETTINGS);
         Theme_Init();
         showResult(i, Backup_Text(), PH_BACKUPS);
     }
@@ -472,8 +487,10 @@ static void confirmScreen(WORD hit)
     case ASK_RESTORE:
         p = add(t, sizeof(t), 0, "Restore Backup ");
         addNum(t, sizeof(t), p, s_backups[s_bkpSel - 1]);
-        a = "This replaces every BIOS bank, bank name, and loader setting.";
-        b = "The loader itself stays as it is.";
+        a = s_partSel == 0 ? "This replaces your BIOS banks, their names and colors, and the loader settings." :
+            s_partSel == 1 ? "This replaces your BIOS banks, and their names and colors." : "This replaces the loader settings.";
+        b = s_partSel == 2 ? "Your BIOS banks stay in place." : s_backupSlots < Desc_Slots() ?
+            "This backup is from a board with 4 banks. Your banks 5 to 12 stay in place." : "The loader itself stays as it is.";
         break;
     case ASK_DELBACKUP:
         p = add(t, sizeof(t), 0, "Delete Backup ");
@@ -527,7 +544,7 @@ static void backupsScreen(WORD hit)
     if (hit & BTN_B) { go(PH_MENU); return; }
     if ((hit & BTN_X) && s_bkpSel) { ask(ASK_DELBACKUP, PH_BACKUPS); return; }
     if (hit & BTN_A) {
-        if (s_bkpSel) { ask(ASK_RESTORE, PH_BACKUPS); return; }
+        if (s_bkpSel) { s_partSel = 0; s_backupSlots = Backup_Slots(s_backups[s_bkpSel - 1]); go(PH_RESTORE); return; }
         working("Back up the board", "The board is only read. This takes a few minutes.");
         ok = Backup_Create();
         listBackups();
@@ -551,6 +568,24 @@ static void backupsScreen(WORD hit)
     }
     Ui_ScrollBar(g_scrW - 68, 108, rows * 40 - 6, top, rows, n);
     Ui_Footer(s_bkpSel ? "A Restore   X Delete   B Back" : "A Start   B Back");
+    Gfx_End();
+}
+
+static void restoreScreen(WORD hit)
+{
+    static const char* const rows[3] = { "Banks and loader settings", "Banks only", "Loader settings only" };
+    char t[32];
+    int i;
+    if (hit & BTN_DPAD_UP) s_partSel = (s_partSel + 2) % 3;
+    if (hit & BTN_DPAD_DOWN) s_partSel = (s_partSel + 1) % 3;
+    if (hit & BTN_B) { go(PH_BACKUPS); return; }
+    if (hit & BTN_A) { ask(ASK_RESTORE, PH_RESTORE); return; }
+    Gfx_Begin(EOS_BG); Ui_Backdrop();
+    Ui_TitleBar("RESTORE");
+    addNum(t, sizeof(t), add(t, sizeof(t), 0, "Backup "), s_backups[s_bkpSel - 1]);
+    Ui_TextCenteredFit(0, g_scrW, 108, t, EOS_WHITE);
+    for (i = 0; i < 3; ++i) Ui_PillLeft(100, 150 + i * 50, g_scrW - 200, 40, 20, i == s_partSel, rows[i]);
+    Ui_Footer("A Select   B Back");
     Gfx_End();
 }
 
@@ -647,6 +682,8 @@ static void menuScreen(WORD hit)
     if (hit & BTN_A) {
         if (problem) { showResult(0, problem, PH_MENU); return; }
         readBoard();
+        if (s_menuSel == 1 && !Bank_ListOk()) Bank_Refresh();
+        s_noBackup = 0;
         if (s_menuSel == 2) { s_bkpSel = 0; listBackups(); }
         go(s_menuSel == 0 ? PH_UPDATE : s_menuSel == 1 ? PH_BANKS : s_menuSel == 2 ? PH_BACKUPS : s_menuSel == 3 ? PH_TOOLS : PH_STATUS);
         return;
@@ -724,6 +761,7 @@ void App_Frame(void)
     case PH_CONFIRM:  confirmScreen(hit); break;
     case PH_RENAME:   renameScreen(hit); break;
     case PH_BACKUPS:  backupsScreen(hit); break;
+    case PH_RESTORE:  restoreScreen(hit); break;
     case PH_TOOLS:    toolsScreen(hit); break;
     case PH_PICKBANK: pickScreen(hit); break;
     case PH_STATUS:   statusScreen(hit); break;

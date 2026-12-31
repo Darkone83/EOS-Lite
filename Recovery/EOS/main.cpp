@@ -256,7 +256,7 @@ static void bank(WORD hit)
 {
     char t[96];
     RecBank b;
-    int i, k, p, y, step = s_len / 0x40000, choices = REC_SLOTS / step;
+    int i, k, p, y, step = s_len / 0x40000, choices = Rec_Slots() / step, top;
     if (hit & BTN_DPAD_UP) s_sel = s_sel ? s_sel - 1 : choices;
     if (hit & BTN_DPAD_DOWN) s_sel = s_sel < choices ? s_sel + 1 : 0;
     if (hit & BTN_B) { Rec_Release(REC_CONSOLE); show(SC_BROWSE); return; }
@@ -270,7 +270,12 @@ static void bank(WORD hit)
     p = add(t, sizeof(t), 0, "Size: ");
     addSize(t, sizeof(t), p, s_len);
     draw(LEFT, 104 + ROW_H, RIGHT - LEFT, t, EOS_DIM);
-    for (i = 0, y = 176; i < choices; ++i, y += ROW_H + 2) {
+    // Seven fit above the power-on choice.
+    top = s_sel >= choices ? choices - 7 : s_sel - 3;
+    if (top > choices - 7) top = choices - 7;
+    if (top < 0) top = 0;
+    if (top) draw(RIGHT - 60, 156, 60, "More", EOS_DIM);
+    for (i = top, y = 176; i < choices && i < top + 7; ++i, y += ROW_H + 2) {
         k = i * step;
         p = addNum(t, sizeof(t), add(t, sizeof(t), 0, step > 1 ? "Banks " : "Bank "), k + 1);
         if (step > 1) p = addNum(t, sizeof(t), add(t, sizeof(t), p, " to "), k + step);
@@ -282,6 +287,7 @@ static void bank(WORD hit)
         }
         row(y, t, s_sel == i);
     }
+    if (top + 7 < choices) draw(RIGHT - 60, y - 4, 60, "More", EOS_DIM);
     row(y + 14, s_powerOn ? "Start this BIOS at power-on: Yes" : "Start this BIOS at power-on: No", s_sel == choices);
     hint("A: select   B: back");
     Gfx_End();
@@ -301,7 +307,13 @@ static void confirm(WORD hit)
     begin(1);
     draw(LEFT, 130, RIGHT - LEFT, s_type == REC_LOADER ? "Install EOS Lite from this file?" : "Install this BIOS?", EOS_WHITE);
     draw(LEFT, 164, RIGHT - LEFT, s_file, EOS_GLOW);
-    if (s_type == REC_LOADER) draw(LEFT, 212, RIGHT - LEFT, "Your BIOS banks stay as they are.", EOS_WHITE);
+    if (s_type == REC_LOADER) {
+        draw(LEFT, 212, RIGHT - LEFT, "Your BIOS banks stay as they are.", EOS_WHITE);
+        if (Rec_Warning()[0]) {
+            draw(LEFT, 262, RIGHT - LEFT, Rec_Warning(), EOS_GLOW);
+            draw(LEFT, 262 + ROW_H, RIGHT - LEFT, "It may not start. Recovery mode stays available.", EOS_GLOW);
+        }
+    }
     else {
         p = addNum(t, sizeof(t), add(t, sizeof(t), 0, s_len > 0x40000 ? "Banks: " : "Bank: "), s_slot + 1);
         if (s_len > 0x40000) addNum(t, sizeof(t), add(t, sizeof(t), p, " to "), s_slot + s_len / 0x40000);

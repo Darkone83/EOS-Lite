@@ -48,6 +48,13 @@ typedef struct {
 int  Desc_Load(EosLayout* out);         // 1 = the board has a valid table
 int  Desc_Save(const EosLayout* lay);   // EOS_FLASH_*
 void Desc_InitEmpty(EosLayout* lay);
+int  Desc_Ready(void);                  // 1 = the last read worked, table or not
+// 1 = the board has no table, but its banks hold data. So the table was lost, and
+// this isn't a new board.
+int  Desc_Lost(void);
+// Call before the first write to the banks. If the table is lost, this returns
+// EOS_FLASH_NOLIST once, so that the user decides. The next call allows it.
+int  Desc_CheckNew(void);
 
 int  Desc_Slots(void);                  // 12, or 4 with older firmware or partitions
 int  Desc_AreaOf(int slot);             // number for the Flash_ functions

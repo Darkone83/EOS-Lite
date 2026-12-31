@@ -20,6 +20,7 @@
 
 void          Bank_Refresh(void);       // read the list from the board's table
 int           Bank_Save(void);          // store names and the auto-boot choice
+int           Bank_ListOk(void);        // 0 = the table can't be read, so the list is empty
 
 int           Bank_Count(void);
 const char*   Bank_Name(int idx);
@@ -51,6 +52,7 @@ int  Bank_LaunchIndex(int n);           // -1 if none
 #define EOS_BANK_ERR_SPACE   -24        // not enough free slots
 #define EOS_BANK_ERR_EMPTY   -25
 #define EOS_BANK_ERR_COPY    -26        // the board would serve something else
+#define EOS_BANK_ERR_LIST    -27        // the table can't be read, so nothing was written
 #define EOS_BANK_ERR_FLASH   -4096      // Bank_Error has the details
 
 // Write a BIOS. 256 KiB goes to bank idx. Larger ones go there if there is room,

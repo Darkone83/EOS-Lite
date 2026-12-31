@@ -1,8 +1,10 @@
-# EOS Lite Loader 0.4.0
+# EOS Lite Loader 0.4.1
 
-Use Loader on your Xbox or through its web interface to choose a BIOS, set bank colors and adjust the startup countdown. You can boot, manage and back up all twelve banks in Loader 0.4.0.
+Use Loader on your Xbox or through its web interface to choose a BIOS, set bank colors and adjust the startup countdown. You can boot, manage and back up all twelve banks.
 
-You can keep Loader 0.4.0 when updating from [RC1 firmware r0.14.3](../docs/EOS-Lite-r0.14.3-Release-Notes.md) to r0.14.4 with [Desktop Manager 1.4](../tools/README.md). Loader packed with PrometheOS 1.5.0 Xenium requires [C6 firmware](../ESP32%20C6/README.md) r0.11.0 or later. To use banks 5–12, you’ll need r0.14.0 or later and the extended partition layout. Older layouts give you banks 1–4 and the writable recovery BIOS.
+Loader 0.4.1 doesn’t write to flash if it can’t read the bank list. It marks the banks **NOT READ** instead of showing them as empty.
+
+You can keep Loader 0.4.0 or 0.4.1 when updating from [RC1 firmware r0.14.3](../docs/EOS-Lite-r0.14.3-Release-Notes.md) to r0.14.4 with [Desktop Manager 1.5](../tools/README.md). Loader packed with PrometheOS 1.5.0 Xenium requires [C6 firmware](../ESP32%20C6/README.md) r0.11.0 or later. To use banks 5–12, you’ll need r0.14.0 or later and the extended partition layout. Older layouts give you banks 1–4 and the writable recovery BIOS.
 
 ## Build and pack
 
@@ -12,21 +14,21 @@ You can keep Loader 0.4.0 when updating from [RC1 firmware r0.14.3](../docs/EOS-
 
 ```sh
 python -m pip install lz4
-python tools/eos_pack.py pack template.bin Loader/EOS/Release/Build/EOSLite/default.xbe EOS-Lite-Loader-0.4.0.bin loader 0.4.0
-python tools/eos_pack.py verify EOS-Lite-Loader-0.4.0.bin
+python tools/eos_pack.py pack template.bin Loader/EOS/Release/Build/EOSLite/default.xbe EOS-Lite-Loader-0.4.1.bin loader 0.4.1
+python tools/eos_pack.py verify EOS-Lite-Loader-0.4.1.bin
 ```
 
-Keep `loader 0.4.0` at the end of the pack command. These arguments add the product tag and version that [Updater](../Updater/README.md) checks. Keep the [tag helper](../tools/eos_tag.py) in the same folder as the packer. Choose the packer by PrometheOS version, regardless of your Xbox motherboard revision.
+Keep `loader 0.4.1` at the end of the pack command. These arguments add the product tag and version that [Updater](../Updater/README.md) checks. Keep the [tag helper](../tools/eos_tag.py) in the same folder as the packer. Choose the packer by PrometheOS version, regardless of your Xbox motherboard revision.
 
 ## Install or replace
 
 **Install the RC1 bundle.** [Web Manager → Stage board](../tools/README.md#web-manager) installs Loader, firmware and Recovery on an erased board or one with a matching layout. To replace just Loader over USB, choose **Repair → EOS Lite Loader · Bank 0**.
 
-**Install your own build for the first time.** Disconnect the board from the Xbox and connect it to your computer over USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Desktop Manager 1.4 and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately and disconnect USB before reconnecting the board to the console.
+**Install your own build for the first time.** Disconnect the board from the Xbox and connect it to your computer over USB. Install the C6 firmware, then choose **Install** next to EOS Lite Loader in Desktop Manager 1.5 and select the packed 2 MiB image. The upper 1 MiB goes to Bank 0. Install [Recovery](../Recovery/README.md) separately and disconnect USB before reconnecting the board to the console.
 
-**Update an existing installation.** Loader can’t replace itself. If you can reach the dashboard, use [Updater 0.1.0](../Updater/README.md#update-loader) with a tagged Loader image. It requires C6 r0.13.0 or later and writes only Bank 0. If Loader won’t start, [repair it with Recovery](../Recovery/README.md#repair-the-loader).
+**Update an existing installation.** Loader can’t replace itself. If you can reach the dashboard, use [Updater 0.2.0](../Updater/README.md#update-loader) with a tagged Loader image. It requires C6 r0.13.0 or later and writes only Bank 0. If Loader won’t start, [repair it with Recovery](../Recovery/README.md#repair-the-loader).
 
-**Replacing Loader with Desktop Manager backs up and erases the whole board.** Read the [backup and restore instructions](../tools/README.md#backups-and-loader-updates) before you start.
+**Update over USB.** In Desktop Manager 1.5, choose **Update** next to EOS Lite Loader. Manager backs up the board, then replaces only Loader. Your banks and settings stay in place. See [Update Loader over USB](../tools/README.md#update-loader-over-usb). Manager 1.4 and earlier erase the whole board instead.
 
 ## Working with banks
 

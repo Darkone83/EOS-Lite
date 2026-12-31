@@ -48,9 +48,18 @@ typedef struct {
 int  Desc_Load(EosLayout* out);         // 1 = the board has a valid table
 int  Desc_Save(const EosLayout* lay);   // EOS_FLASH_*
 void Desc_InitEmpty(EosLayout* lay);
+int  Desc_Ready(void);                  // 1 = the last read worked, table or not
+// 1 = the board has no table, but its banks hold data. So the table was lost, and
+// this isn't a new board.
+int  Desc_Lost(void);
+// Call before the first write to the banks. If the table is lost, this returns
+// EOS_FLASH_NOLIST once, so that the user decides. The next call allows it.
+int  Desc_CheckNew(void);
 // Both pages as they are on the board, for a backup. second is 0 if the board has
 // only one. The board replaces sequence numbers and checksums when it stores them.
-int  Desc_GetPages(unsigned char* first, unsigned char* second);     // 1 = OK
+// Desc_GetPages returns 1, 2 if the board has no table, or 0 if it can't be read.
+// Desc_PutPages with second = 0 leaves banks 5 to 12 as they are.
+int  Desc_GetPages(unsigned char* first, unsigned char* second);
 int  Desc_PutPages(const unsigned char* first, const unsigned char* second);
 int  Desc_PowerOn(void);                // area that starts when the console turns on
 

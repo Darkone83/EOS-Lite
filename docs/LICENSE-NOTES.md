@@ -4,8 +4,8 @@ The license depends on what you distribute. The root [MIT license](../LICENSE) c
 
 | Work | Terms |
 | --- | --- |
-| [EOS Lite Loader 0.4.0](../Loader/README.md) as a combined program | [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt) |
-| [EOS Lite Recovery 0.1.0](../Recovery/README.md) as a combined program | [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt) |
+| [EOS Lite Loader 0.4.1](../Loader/README.md) as a combined program | [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt) |
+| [EOS Lite Recovery 0.2.0](../Recovery/README.md) as a combined program | [GNU General Public License, version 3](../3rd-party/GPL-3.0.txt) |
 | Darkone83’s own code and documentation, including the original portions of the firmware, Manager, tools and Updater | [MIT](../LICENSE) |
 | XKUtils portions in Loader | [GPL version 2](../3rd-party/GPL-2.0.txt) or any later version. Loader uses the version 3 option for the combination. |
 | Bundled fonts and media libraries | See the [component index](../3rd-party/README.md#included-license-texts) for individual terms. |

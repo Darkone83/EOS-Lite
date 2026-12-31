@@ -4,7 +4,7 @@
 // RXDK / MSVC2003 / C89: declarations before statements, no CRT.
 #pragma once
 
-#define UPD_VERSION    "0.1.0"
+#define UPD_VERSION    "0.2.0"
 #define UPD_IMAGE_MAX  (2 * 1024 * 1024)
 #define UPD_LOADER_AT  0x100000         // the loader's half of a packed image
 

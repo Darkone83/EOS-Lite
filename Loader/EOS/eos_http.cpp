@@ -506,9 +506,12 @@ static const char* k_page =
 // ---- JSON: every bank ------------------------------------------------------
 static int buildBanks(char* o)
 {
-    int p = 0, i, slot, n = Bank_Count();
+    int p = 0, i, slot, n;
     EosLayout lay;
+    if (!Bank_ListOk()) Bank_Refresh();     // try again
+    n = Bank_Count();
     Desc_Load(&lay);
+    if (!Bank_ListOk()) s_launchError = 0;  // one message at a time
 
     p += appS(o + p, "{\"freeSlots\":");
     p += appI(o + p, Desc_FreeSlots(&lay));
@@ -547,6 +550,7 @@ static int buildBanks(char* o)
         p += appS(o + p, "\"");
         s_launchError = 0;
     }
+    if (!Bank_ListOk()) p += appS(o + p, ",\"error\":\"Can't read the bank list. Reload this page before you change anything.\"");
     p += appS(o + p, "}");
     o[p] = 0; return p;
 }

@@ -1,9 +1,10 @@
 # EOS Lite documentation
 
-Firmware **r0.14.4** · Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+Firmware **r0.14.4** · Manager **1.5** · Loader **0.4.1** · Recovery **0.2.0** · Updater **0.2.0**
 
 | I want to… | Guide |
 | --- | --- |
+| Update Loader without reflashing BIOS banks or share backups between Xbox and PC | [December 30 release notes](EOS-Lite-2026-12-30-Release-Notes.md) |
 | Update from r0.14.3 or use PrometheOS 1.6.0 Xenium | [r0.14.4 release notes and upgrade steps](EOS-Lite-r0.14.4-Release-Notes.md) |
 | Read the RC1 overview and choose an installation method | [RC1 release notes](EOS-Lite-RC1-Release-Notes.md) |
 | Stage a new board, repair one component or save a full USB backup | [Open Web Manager](https://darkone83.dev/EOSLite/) · [Web Manager guide](../tools/README.md#web-manager) |
@@ -24,22 +25,22 @@ Firmware **r0.14.4** · Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0*
 
 ### Offline observations
 
-These issues surfaced in simulations. The first two can put your BIOS banks at risk.
+These issues surfaced in simulations.
 
-- **A bank looks empty or the bank list times out.** Stop before flashing. Check the connection and make sure the list matches your backups. Both [Loader](../Loader/EOS/eos_bank.cpp) and [Updater](../Updater/EOS/eos_bank.cpp) can start a write before reporting a failed [bank table read](../Loader/EOS/eos_descriptor.cpp).
-- **Restoring a backup.** Match the slot count on the backup and the board. A four-slot backup can pass the initial checks on a twelve-slot board. [Updater](../Updater/EOS/upd_backup.cpp) can then write BIOS data before [the firmware](../ESP32%20C6/main/banks.c) rejects the blank second table page. The [Loader backup](../Updater/README.md#back-up-and-restore) is a separate file.
+- **The bank list can’t be read.** Loader 0.4.1 and Updater 0.2.0 stop before writing and mark the banks **NOT READ**. If the board has no bank list but the banks hold data, they stop once and explain. Repeat the action to start a new list, or restore a backup first. Loader 0.4.0 and Updater 0.1.0 can start a write before reporting the failed read, so stop if a bank that you’ve used looks empty.
+- **Restoring a backup from a different slot layout.** Updater 0.2.0 restores a four-slot backup on a twelve-slot board and leaves banks 5–12 in place. If a twelve-slot backup uses banks 5–12, it doesn’t restore on a four-slot board. Updater 0.1.0 can fail after writing has started, so use it only with matching layouts.
 - **LPC reads after a pause.** At 11 ns, the [simulated bus](../ESP32%20C6/review/results.txt) missed three synchronizations and returned one wrong byte in 1,500 reads. All 1,500 reads succeeded at both 2 ns and 5 ns after a pause, and at steady delays of 2, 5, 8 and 11 ns. These figures describe simulated reads. They don’t tell you how often a console will boot.
 
 ### Operating limits
 
-- **Loader hangs after startup.** The first command from Loader tells the firmware that Loader is running. If it hangs later, hold BOOT for five seconds or use the [Recovery bridge](../PCB/README.md#recovery-bridge) at the next cold start. Recovery 0.1.0 can install a fallback BIOS in banks 1–4 only.
+- **Loader hangs after startup.** The first command from Loader tells the firmware that Loader is running. If it hangs later, hold BOOT for five seconds or use the [Recovery bridge](../PCB/README.md#recovery-bridge) at the next cold start. Recovery 0.2.0 can install a fallback BIOS in any of the twelve banks. Recovery 0.1.0 is limited to banks 1–4.
 - **USB power.** Disconnect the board from the Xbox before programming over USB. Only use [live COM1 debugging](../ESP32%20C6/README.md#serial-port-for-debugging) if you’ve verified that your setup can handle both power sources. Keep SERIRQ disabled and leave R1 off the board.
 
 ## Validation
 
 ### Xbox hardware
 
-Xbox testing is still pending for r0.14.4. RC1 firmware r0.14.3 and Updater 0.1.0 have been tested on original Xbox hardware.
+The [December 30 update](EOS-Lite-2026-12-30-Release-Notes.md) was tested on original Xbox hardware with firmware r0.14.4. Earlier hardware tests covered RC1 firmware r0.14.3 and Updater 0.1.0.
 
 Earlier versions also booted into Recovery automatically after a Bank 0 failure.
 
@@ -48,7 +49,7 @@ Earlier versions also booted into Recovery automatically after a Bank 0 failure.
 | r0.14.1 | Normal startup and launching 512 KiB and 1 MiB BIOS images from banks 5–12. |
 | r0.11.2 | Tested on an Xbox 1.4 and a 1.6 with a rebuilt LPC port. Both worked without a revision switch. Checks included programming banks through Loader’s web interface. |
 
-Coverage is still incomplete for individual Xbox revisions, the GPIO22 bridge, polled serial, TSOP handoff and Loader 0.4.0 across all twelve slots.
+Coverage is still incomplete for individual Xbox revisions, the GPIO22 bridge, polled serial, TSOP handoff and Loader 0.4.1 across all twelve slots.
 
 ### Recovery bridge check
 
@@ -75,11 +76,11 @@ If you run into trouble, include your Xbox revision, firmware version, selected 
 | r0.14.3 firmware package | The application reports 0.14.3 and ESP-IDF 5.5.5. Bootloader and application checksums and embedded SHA-256 digests matched. All nine partitions match [partitions.csv](../ESP32%20C6/partitions.csv). |
 | Manager upgrade | Moving an 8 MiB file from r0.12.1 to r0.14.1 preserved the four original banks, Loader, recovery BIOS and startup choice. |
 | Bank layout | All twelve 256 KiB images read back correctly at their expected offsets. The 1 MiB spare BIOS, Loader and Recovery each occupied a separate region. |
-| Backup and restore | A full restore matched the original flash byte for byte. Replacing Loader through Desktop Manager erased the user banks and spare BIOS but preserved the recognized Recovery app. |
+| Backup and restore | A full restore matched the original flash byte for byte. Manager 1.5 replaced Loader in place without changing any other byte. A clean install put back the banks, names, colors, settings and startup choice. Interrupting either operation at every write left a board that Manager could finish restoring. |
 | Automatic Recovery | Three late failures or twelve early failures triggered Recovery. After a normal restart and a quiet interval, the cleared score survived two simulated power cycles. |
 | Packaging | Manager read both tagged LZ4 images. The extracted Loader and Recovery files matched the inputs. Changing payload bytes broke the tag checksum. Windows LZX compression still needs a separate check. |
 | Updater image check | Updater accepted a synthetic LZ4 Loader tagged 0.4.0 with simulated firmware 0.14.1. |
-| Updater restore | Restores between matching layouts worked with four and twelve slots. A four-slot restore to twelve slots cleared the bank 5 entry and wrote 256 KiB to bank 1 before failing. The reverse direction stopped before writing when bank 5 was occupied. |
+| Updater restore | Updater 0.2.0 restored matching layouts, and a four-slot backup on a twelve-slot board. Power cuts during the restore never lost banks 5–12. A twelve-slot backup stopped before writing on a four-slot board. Updater and Manager restored each other’s backups. |
 | LPC timing | The r0.12.1 and r0.14.1 images shared the same 10,244-byte service routine. The r0.14.3 archive reused the r0.14.1 log, including the 20,000 consecutive reads. The [current replay log](../ESP32%20C6/review/results.txt) covers r0.14.4. |
 
 </details>

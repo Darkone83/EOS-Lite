@@ -25,6 +25,7 @@
 #define EOS_FLASH_TIMEOUT  -2   // the board stopped answering
 #define EOS_FLASH_VERIFY   -3   // flash does not hold what was written
 #define EOS_FLASH_OLD      -4   // the firmware is older than r0.11.0
+#define EOS_FLASH_NOLIST   -5   // the bank table is lost. See Desc_CheckNew.
 
 // 1 if the board answers as EOS Lite. Checked once.
 int Flash_Present(void);

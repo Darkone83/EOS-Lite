@@ -6,9 +6,9 @@ The ESP32-C6 serves boot images to the Xbox over the LPC bus. It supports the Xe
 
 **Updating from r0.14.3?** Follow the [r0.14.4 firmware update guide](../docs/EOS-Lite-r0.14.4-Release-Notes.md). Keep your existing Loader, Recovery and BIOS banks. The flash layout hasn’t changed.
 
-**Building from source?** [Build and flash the firmware](#build-and-flash), then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14).
+**Building from source?** [Build and flash the firmware](#build-and-flash), then install your images with [Desktop Manager 1.5](../tools/README.md#eos-lite-manager-15).
 
-r0.14.4 keeps the LPC bus active while Loader or Recovery starts. It delays LED updates and trace saves so the C6 can catch the kernel’s next bank selection. This change targets a startup issue with the Xenium build of PrometheOS 1.6.0. [Xbox hardware testing is still pending for r0.14.4](../docs/README.md#validation).
+r0.14.4 keeps the LPC bus active while Loader or Recovery starts. It delays LED updates and trace saves so the C6 can catch the kernel’s next bank selection. This change targets a startup issue with the Xenium build of PrometheOS 1.6.0. See [Xbox hardware coverage](../docs/README.md#xbox-hardware).
 
 The [RC1 bundle](../docs/EOS-Lite-RC1-Release-Notes.md) ships with r0.14.3. Use [Web Manager](../tools/README.md#web-manager) on an erased board or one with a matching layout. If you’re upgrading from r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
 
@@ -34,7 +34,7 @@ You have twelve 256 KiB BIOS slots (3 MiB total) and a separate 1 MiB recovery b
 | `E` | One of banks 5–12, see [Command ports](#command-ports) |
 
 - A 512 KiB BIOS starts at bank 1, 3, 5, 7, 9, or 11. A 1 MiB BIOS starts at bank 1, 5, or 9.
-- [Loader 0.4.0](../Loader/README.md) and Manager 1.4 support all twelve slots. Loader 0.3.2 and earlier list only banks 1–4 and the spare recovery BIOS.
+- [Loader 0.4.1](../Loader/README.md), Recovery 0.2.0 and Manager 1.5 support all twelve slots. Loader 0.3.2 and earlier list only banks 1–4 and the spare recovery BIOS.
 - A warm reset keeps the bank selected through `0xEF`. After a power cycle, the board returns to your power-on bank. It detects a power cycle when reset lasts at least 150 ms without the LPC clock.
 - `0xEF` value `0` starts the onboard BIOS at the next reset. See [D0 and the onboard BIOS](#d0-and-the-onboard-bios).
 - Selecting an empty bank has no effect.
@@ -66,13 +66,13 @@ After repeated Loader failures, use **Restart** in Recovery to try a normal boot
 
 ### Install the loader
 
-Use the [Loader guide](../Loader/README.md) to build and pack the correct 2 MiB image for your template. First installation writes its upper 1 MiB and selects Loader. To replace Loader without clearing the user banks, install it from [Recovery](../Recovery/README.md#repair-the-loader). Desktop Manager's Loader replacement process backs up and erases the entire board.
+Use the [Loader guide](../Loader/README.md) to build and pack the correct 2 MiB image for your template. First installation writes its upper 1 MiB and selects Loader. To replace Loader without clearing the user banks, use [Desktop Manager 1.5](../tools/README.md#update-loader-over-usb), Updater or [Recovery](../Recovery/README.md#repair-the-loader).
 
 ### Manage banks from a PC
 
 Use the [Desktop Manager commands and backup guide](../tools/README.md#usb-programming). Always disconnect the carrier from the Xbox before USB programming. Select **Board → Recovery mode** to install a locally packed Recovery application. Desktop Manager treats a dropped 2 MiB file as Loader.
 
-A firmware-only update writes the bootloader, partition table and application. Include the new [partition table](partitions.csv) for the `more`, `trace` and `rescue` regions. Back up the previous flash before migrating. Use Manager 1.4 with this layout.
+A firmware-only update writes the bootloader, partition table and application. Include the new [partition table](partitions.csv) for the `more`, `trace` and `rescue` regions. Back up the previous flash before migrating. Use Manager 1.4 or later with this layout.
 
 ### Choose a bank without a PC
 
@@ -211,7 +211,7 @@ The normal firmware flash writes the bootloader, partition table and application
 
 ### Install a local build with Manager
 
-Choose **Install firmware** or **Update** and select `build/eos_lite.bin`. Manager 1.4 also accepts all three outputs together in a separate folder. From this firmware directory the CLI command is `python tools/eos_lite_manager.py -p COM9 firmware build`. Use your actual port.
+Choose **Install firmware** or **Update** and select `build/eos_lite.bin`. Manager also accepts all three outputs together in a separate folder. From this firmware directory the CLI command is `python tools/eos_lite_manager.py -p COM9 firmware build`. Use your actual port.
 
 | Build output | Flash offset |
 | --- | --- |

@@ -7,6 +7,7 @@
 // Read the bank list and settings. Returns 0 if the board has a bank table.
 int Config_Load(void);
 int Config_SaveSettings(void);
+int Config_PageOk(const unsigned char* page256);   // 1 = a settings page with a correct checksum
 int Config_ResetSettings(void);   // settings only. Banks are not touched.
 
 // --- persisted loader settings ----------------------------------------------

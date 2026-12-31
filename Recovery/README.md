@@ -1,10 +1,10 @@
-# EOS Lite Recovery 0.1.0
+# EOS Lite Recovery 0.2.0
 
 If Loader won’t start from Bank 0, use Recovery to [reinstall Loader](#repair-the-loader) or [boot a fallback BIOS](#install-a-fallback-bios).
 
 If you used **Stage board** in Web Manager to install [RC1](../docs/EOS-Lite-RC1-Release-Notes.md), you already have Recovery. To replace just the application over USB, use [Web Manager → Repair → Recovery application](../tools/README.md#web-manager).
 
-**Installing your own build?** Choose **Board → Recovery mode** in Desktop Manager 1.4. The two recovery options write to different places.
+**Installing your own build?** Choose **Board → Recovery mode** in Desktop Manager 1.5. The two recovery options write to different places.
 
 | Desktop Manager target | Purpose |
 | --- | --- |
@@ -19,12 +19,12 @@ If you used **Stage board** in Web Manager to install [RC1](../docs/EOS-Lite-RC1
 
 ```sh
 python -m pip install lz4
-python tools/eos_pack.py pack template.bin Recovery/EOS/Release/Build/EOSLiteRecovery/default.xbe EOS-Lite-Recovery-0.1.0.bin recovery 0.1.0
-python tools/eos_pack.py verify EOS-Lite-Recovery-0.1.0.bin
-python tools/eos_lite_manager.py -p COM9 recovery-mode EOS-Lite-Recovery-0.1.0.bin
+python tools/eos_pack.py pack template.bin Recovery/EOS/Release/Build/EOSLiteRecovery/default.xbe EOS-Lite-Recovery-0.2.0.bin recovery 0.2.0
+python tools/eos_pack.py verify EOS-Lite-Recovery-0.2.0.bin
+python tools/eos_lite_manager.py -p COM9 recovery-mode EOS-Lite-Recovery-0.2.0.bin
 ```
 
-**Do not drop this file onto the Desktop Manager window or choose Install Loader.** Desktop Manager 1.4 routes a dropped 2 MiB image to Loader installation. Disconnect USB before reconnecting the carrier to the Xbox.
+Desktop Manager 1.5 reads the product tag. If you drop a tagged Recovery image onto its window, it installs Recovery mode. Manager 1.4 and earlier install it as Loader instead. Disconnect USB before reconnecting the carrier to the Xbox.
 
 ## Enter Recovery
 
@@ -41,13 +41,15 @@ You can install the packed **Loader** image from your web browser or the Xbox ha
 - **Web browser.** On a trusted local network, open the address shown on the Xbox and select the image on the Recovery page. The upload stays in RAM, so you can repair Loader without a hard drive.
 - **Xbox hard drive.** Choose **Install EOS Lite or a BIOS** and open the image. If needed, copy the file to the Xbox by FTP first. The username and password are both `xbox`.
 
+If the image needs newer firmware than the board has, Recovery warns you. You can still install it. Recovery refuses a damaged image and an image tagged as Recovery.
+
 Confirm the target and leave the Xbox powered on. Recovery writes the header page last, checks the entire Loader region by CRC and sets Loader as the power-on target.
 
 When the repair finishes, choose **Restart**. Check that Loader starts and lists your existing banks. If the update was interrupted, return to Recovery and repeat the installation with a known-good image.
 
 ## Install a fallback BIOS
 
-Recovery 0.1.0 can write to **banks 1–4**. For a 256 KiB BIOS, choose any of those banks. For 512 KiB, start at bank 1 or 3. For 1 MiB, start at bank 1. Check which banks you’ll overwrite before continuing.
+Recovery can write to **banks 1–12**, or banks 1–4 on a board with an older partition layout. For a 256 KiB BIOS, choose any bank. For 512 KiB, start at an odd bank. For 1 MiB, start at bank 1, 5 or 9. Check which banks you’ll overwrite before continuing.
 
 To keep booting this BIOS, enable **Start this BIOS at power-on**, especially if you used the Recovery bridge. Choose **Restart** and let the BIOS start before you power off. This gives the firmware time to save the cleared failure count.
 

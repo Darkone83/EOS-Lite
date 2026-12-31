@@ -44,6 +44,8 @@ void Rec_Release(int who) { if (s_owner == who) s_owner = REC_NOBODY; }
 
 static int s_status = 0;            // the firmware's recovery status
 static const char* s_why = "";
+static char s_warning[96] = "";
+const char* Rec_Warning(void) { return s_warning; }
 const char* Rec_Why(void) { return s_why; }
 
 static unsigned int le32(const unsigned char* p)
@@ -124,6 +126,62 @@ static int kernelVersion(void)
     return 0;
 }
 
+// The product tag, 16 bytes: "EOSP", 1, product, version, oldest firmware, CRC-32.
+#define TAG_AT      0x1DF000
+
+static int addVersion(char* d, int cap, int p, const unsigned char* v)
+{
+    int i, n, k;
+    char t[4];
+    for (i = 0; i < 3; ++i) {
+        n = 0;
+        k = v[i];
+        do { t[n++] = (char)('0' + k % 10); k /= 10; } while (k);
+        if (i && p < cap - 1) d[p++] = '.';
+        while (n && p < cap - 1) d[p++] = t[--n];
+    }
+    d[p] = 0;
+    return p;
+}
+
+static void warnFirmware(const unsigned char* needs)
+{
+    const char* f = Flash_Version();
+    int i, v, order = 0, p;
+    for (i = 0; i < 3; ++i) {
+        for (v = 0; *f >= '0' && *f <= '9'; ++f) v = v * 10 + *f - '0';
+        if (*f == '.') ++f;
+        if (!order) order = v - needs[i];
+    }
+    if (order >= 0) return;
+    setText(s_warning, sizeof(s_warning), "This loader needs firmware ");
+    p = addVersion(s_warning, sizeof(s_warning), textLen(s_warning), needs);
+    setText(s_warning + p, sizeof(s_warning) - p, " or later. This board has ");
+    addText(s_warning, sizeof(s_warning), Flash_Version());
+}
+
+static int checkTag(int kernel)
+{
+    static const unsigned char for16[3] = { 0, 14, 4 };     // the 1.6 kernel often fails before this
+    unsigned char tag[16];
+    const unsigned char* needs = tag + 9;
+    unsigned int crc;
+    int i, tagged;
+    for (i = 0; i < 16; ++i) tag[i] = g_image[TAG_AT + i];
+    tagged = tag[0] == 'E' && tag[1] == 'O' && tag[2] == 'S' && tag[3] == 'P' && tag[4] == 1;
+    if (tagged) {
+        for (i = 0; i < 16; ++i) g_image[TAG_AT + i] = 0xFF;
+        crc = Flash_Crc(g_image + LOADER_AT, EOS_LOADER_BYTES);
+        for (i = 0; i < 16; ++i) g_image[TAG_AT + i] = tag[i];
+        if (crc != le32(tag + 12)) { s_why = "This image is damaged: its checksum doesn't match"; return 0; }
+        if (tag[5] == 2) { s_why = "This is the recovery image, not the loader"; return 0; }
+        if (tag[5] != 1) { s_why = "This image is not EOS Lite Loader"; return 0; }
+        warnFirmware(needs);
+    }
+    if (kernel >= 106 && !s_warning[0]) warnFirmware(for16);
+    return 1;
+}
+
 static int checkLoader(void)
 {
     unsigned int big = le32(g_image + LOADER_AT), small = le32(g_image + LOADER_AT + 4), crc;
@@ -140,7 +198,8 @@ static int checkLoader(void)
     kernel = kernelVersion();
     if (kernel && lz4 && kernel >= 106) { s_why = "Can't start: this kernel needs eos_pack_v2.py"; return REC_BAD; }
     if (kernel && lzx && kernel < 106) { s_why = "Can't start: this kernel needs eos_pack.py"; return REC_BAD; }
-    // Recovery is packed the same way. It would work, but it isn't the loader.
+    if (!checkTag(kernel)) return REC_BAD;
+    // Recovery without a tag looks the same. It would work, but it isn't the loader.
     if ((s_status & 1) && Flash_BankCrc(0x2, 0, &crc) == EOS_FLASH_OK &&
         crc == Flash_Crc(g_image + LOADER_AT, 0x80000)) {
         s_why = "This is the recovery image, not the loader";
@@ -152,6 +211,7 @@ static int checkLoader(void)
 int Rec_Check(int* len)
 {
     int i, half, n = *len;
+    s_warning[0] = 0;
     if (n == REC_IMAGE_MAX) return checkLoader();
     if (n != 0x40000 && n != 0x80000 && n != 0x100000) {
         s_why = "Wrong size: a BIOS is 256 KB, 512 KB, or 1 MB";
@@ -169,8 +229,9 @@ int Rec_Check(int* len)
 }
 
 // ---- bank table -----------------------------------------------------------------
-// The board's 256-byte table. The offsets match the firmware's banks.h, the
-// loader, and EOS Lite Manager.
+// The board's table has two 256-byte pages. The second is for banks 5 to 12, and
+// comes after the first in memory here. The offsets match the firmware's banks.h,
+// the loader, and EOS Lite Manager.
 #define TABLE       0x0F
 #define T_SLOT      0x08        // 4 x 8 bytes: state, size code, and offset
 #define T_COLR      0x2C
@@ -181,13 +242,21 @@ int Rec_Check(int* len)
 #define T_RECRGB    0x49
 #define T_NAME      0x50
 #define T_AUTO      0xA0        // bank that the loader starts after its countdown
+#define T_HASMORE   0xA1        // set by the board
+#define M_SEQ       0x108       // set by the board
+#define M_SLOT      0x10C       // 8 x 8 bytes: state, size code, and color
+#define M_NAME      0x14C
+#define FIRST_SLOTS 4
+#define PAGES       512
 #define FREE        0
 #define SINGLE      1           // 256 KiB
 #define ANCHOR      2           // first slot of a larger BIOS
 #define SHADOW      3
 #define SLOT_BYTES  0x40000
 
-static unsigned char s_table[256];
+static unsigned char s_table[PAGES];
+static int s_slots = FIRST_SLOTS;
+static int s_hasTable = 0;
 static int s_read = 0;          // 1 = s_table matches the board, or the board has none
 
 static void putTag(unsigned char* p, const char* s)
@@ -208,7 +277,7 @@ static void emptyTable(void)
     for (i = 0; i < 256; ++i) s_table[i] = 0;
     putTag(s_table, "EOSB");
     s_table[4] = 1;
-    s_table[5] = REC_SLOTS;
+    s_table[5] = FIRST_SLOTS;
     putTag(s_table + T_COLR, "COLR");
     for (i = 0; i < 12; ++i) s_table[T_RGB + i] = 0xFF;
     putTag(s_table + T_LITE, "LITE");
@@ -218,34 +287,73 @@ static void emptyTable(void)
     for (i = 0; i < 3; ++i) s_table[T_RECRGB + i] = 0xFF;
 }
 
+int Rec_Slots(void) { return s_slots; }
+
+// Where a slot's data is in the two pages.
+static unsigned char* slotAt(unsigned char* t, int slot)
+{
+    return slot < FIRST_SLOTS ? t + T_SLOT + slot * 8 : t + M_SLOT + (slot - FIRST_SLOTS) * 8;
+}
+static unsigned char* rgbAt(unsigned char* t, int slot)
+{
+    return slot < FIRST_SLOTS ? t + T_RGB + slot * 3 : slotAt(t, slot) + 2;
+}
+static unsigned char* nameAt(unsigned char* t, int slot)
+{
+    return slot < FIRST_SLOTS ? t + T_NAME + slot * 16 : t + M_NAME + (slot - FIRST_SLOTS) * 16;
+}
+// The number of a bank in the table's choices, and for the flash commands.
+static int areaOf(int slot) { return slot < FIRST_SLOTS ? 3 + slot : EOS_AREA_MORE + slot - FIRST_SLOTS; }
+
 int Rec_Refresh(void)
 {
+    int rc;
     s_read = Flash_ReadPage(TABLE, 0, s_table) == EOS_FLASH_OK;
+    if (s_read) {
+        // Boards with an old partition table refuse the second page.
+        rc = Flash_CanMore() ? Flash_ReadPage(TABLE, 1, s_table + 256) : EOS_FLASH_REFUSED;
+        if (rc == EOS_FLASH_OK && hasTag(s_table + 256, "EOSX") && s_table[260] == 1 && s_table[261] == REC_SLOTS - FIRST_SLOTS)
+            s_slots = REC_SLOTS;
+        else if (s_slots == REC_SLOTS || (rc != EOS_FLASH_OK && rc != EOS_FLASH_REFUSED)) s_read = 0;
+    }
     s_status = Flash_RecoveryStatus();
-    if (!s_read || !hasTag(s_table, "EOSB") || s_table[4] != 1 || s_table[5] != REC_SLOTS ||
-        !hasTag(s_table + T_LITE, "LITE")) emptyTable();
+    if (!s_read || !hasTag(s_table, "EOSB") || s_table[4] != 1 || s_table[5] != FIRST_SLOTS ||
+        !hasTag(s_table + T_LITE, "LITE")) { emptyTable(); s_hasTable = 0; }
+    else s_hasTable = 1;
     return s_read;
 }
 
-static int saveTable(const unsigned char* t)
+// 1 if a page differs in something that the board doesn't set itself.
+static int differs(int page, const unsigned char* a, const unsigned char* b)
 {
-    int i, rc = Flash_ProgramPage(TABLE, 0, t);
-    if (rc != EOS_FLASH_OK) return rc;
-    if (!Rec_Refresh()) return EOS_FLASH_TIMEOUT;
-    // The board fills in the sequence number and the checksum.
-    for (i = 0; i < 252; ++i)
-        if (s_table[i] != t[i] && (i < 0x4C || i > 0x4F)) return EOS_FLASH_VERIFY;
-    return EOS_FLASH_OK;
+    int i, at = page * 256;
+    for (i = at; i < at + 252; ++i) {
+        if (a[i] == b[i] || (i >= 0x4C && i <= 0x4F) || i == T_HASMORE || (i >= M_SEQ && i < M_SEQ + 4)) continue;
+        return 1;
+    }
+    return 0;
 }
 
-static int spanOf(const unsigned char* t, int slot)
+// The board stores the second page only after a first one. Each write replaces the
+// whole table safely, so write only what changed.
+static int saveTable(const unsigned char* t)
 {
-    const unsigned char* e = t + T_SLOT + slot * 8;
+    int rc = EOS_FLASH_OK, second = s_slots > FIRST_SLOTS && differs(1, t, s_table);
+    if (!s_hasTable || differs(0, t, s_table)) rc = Flash_ProgramPage(TABLE, 0, t);
+    if (rc == EOS_FLASH_OK && second) rc = Flash_ProgramPage(TABLE, 1, t + 256);
+    if (rc != EOS_FLASH_OK) { s_read = 0; return rc; }
+    if (!Rec_Refresh()) return EOS_FLASH_TIMEOUT;
+    return differs(0, t, s_table) || (s_slots > FIRST_SLOTS && differs(1, t, s_table)) ? EOS_FLASH_VERIFY : EOS_FLASH_OK;
+}
+
+static int spanOf(unsigned char* t, int slot)
+{
+    const unsigned char* e = slotAt(t, slot);
     return e[0] == ANCHOR ? 1 << (e[1] > 2 ? 2 : e[1]) : 1;
 }
-static int firstOf(const unsigned char* t, int slot)
+static int firstOf(unsigned char* t, int slot)
 {
-    while (slot > 0 && t[T_SLOT + slot * 8] == SHADOW) --slot;
+    while (slot > 0 && slotAt(t, slot)[0] == SHADOW) --slot;
     return slot;
 }
 
@@ -253,11 +361,11 @@ void Rec_Bank(int slot, RecBank* out)
 {
     int i;
     unsigned char c;
-    out->used = s_table[T_SLOT + slot * 8] != FREE;
+    out->used = slotAt(s_table, slot)[0] != FREE;
     out->first = firstOf(s_table, slot);
     out->bytes = out->used ? spanOf(s_table, out->first) * SLOT_BYTES : 0;
     for (i = 0; i < REC_NAME && out->used; ++i) {
-        c = s_table[T_NAME + out->first * 16 + i];
+        c = nameAt(s_table, out->first)[i];
         if (!c) break;
         out->name[i] = (char)(c < 32 || c > 126 ? '?' : c);
     }
@@ -268,7 +376,7 @@ void Rec_Bank(int slot, RecBank* out)
 int Rec_SlotOk(int slot, int len)
 {
     int span = len / SLOT_BYTES;
-    return slot >= 0 && slot < REC_SLOTS && span >= 1 && slot % span == 0;
+    return slot >= 0 && slot < s_slots && span >= 1 && slot % span == 0;
 }
 
 int Rec_Replaces(int slot, int len, char* out, int cap)
@@ -276,7 +384,7 @@ int Rec_Replaces(int slot, int len, char* out, int cap)
     RecBank b;
     int k, n = 0, last = -1;
     out[0] = 0;
-    for (k = slot; k < slot + len / SLOT_BYTES && k < REC_SLOTS; ++k) {
+    for (k = slot; k < slot + len / SLOT_BYTES && k < s_slots; ++k) {
         Rec_Bank(k, &b);
         if (!b.used || b.first == last) continue;
         last = b.first;
@@ -313,7 +421,7 @@ static int finish(int rc, const char* good)
 
 int Rec_InstallLoader(void)
 {
-    unsigned char next[256];
+    unsigned char next[PAGES];
     int i, rc;
     setText(s_title, sizeof(s_title), "Installing EOS Lite");
     s_startSlot = -1;
@@ -323,61 +431,64 @@ int Rec_InstallLoader(void)
     if (!s_read) Rec_Refresh();
     // A BIOS can be set to start at power-on. The new loader must start instead.
     if (s_read && s_table[T_BOOT] != 1) {
-        for (i = 0; i < 256; ++i) next[i] = s_table[i];
+        for (i = 0; i < PAGES; ++i) next[i] = s_table[i];
         next[T_BOOT] = 1;
         rc = saveTable(next);
     }
     return finish(rc, "EOS Lite is installed");
 }
 
-static unsigned char s_unlisted[256];
+static unsigned char s_unlisted[PAGES];
 static int unlist(void) { return saveTable(s_unlisted); }
 
 int Rec_InstallBios(int slot, int len, const char* name, int powerOn)
 {
-    static const unsigned char color[REC_SLOTS][3] = { { 0, 0x40, 0xFF }, { 0x30, 0xFF, 0 }, { 0xFF, 0xD0, 0 }, { 0xFF, 0, 0xE0 } };
-    unsigned char next[256];
+    static const unsigned char color[4][3] = { { 0, 0x40, 0xFF }, { 0x30, 0xFF, 0 }, { 0xFF, 0xD0, 0 }, { 0xFF, 0, 0xE0 } };
+    unsigned char next[PAGES];
     unsigned char* e;
-    int i, j, k, at, rc, changed = 0, span = len / SLOT_BYTES, boot, autoEf, ef = 3 + slot, keep = 0;
+    int i, j, k, at, rc, changed = 0, span = len / SLOT_BYTES, boot, autoEf, ef = areaOf(slot), keep = 0, n = slot + 1;
 
     setText(s_title, sizeof(s_title), "Installing a BIOS in bank ");
-    s_title[textLen(s_title) + 1] = 0;
-    s_title[textLen(s_title)] = (char)('1' + slot);
+    i = textLen(s_title);
+    if (n > 9) s_title[i++] = (char)('0' + n / 10);
+    s_title[i++] = (char)('0' + n % 10);
+    s_title[i] = 0;
     s_startSlot = -1;
     if (!Rec_SlotOk(slot, len)) return finish(EOS_FLASH_REFUSED, "");
     // Without the current table, a new one would lose the other banks.
     if (!s_read && !Rec_Refresh()) return finish(EOS_FLASH_TIMEOUT, "");
-    for (i = 0; i < 256; ++i) next[i] = s_table[i];
+    for (i = 0; i < PAGES; ++i) next[i] = s_table[i];
     boot = next[T_BOOT];
     autoEf = next[T_AUTO];
     for (k = slot; k < slot + span; ++k) {
         at = firstOf(next, k);
-        if (next[T_SLOT + at * 8] == FREE) continue;
+        if (slotAt(next, at)[0] == FREE) continue;
         changed = 1;
         if (at == slot) keep = 1;
         for (i = spanOf(next, at) - 1; i >= 0; --i) {
-            e = next + T_SLOT + (at + i) * 8;
-            for (j = 0; j < 8; ++j) e[j] = 0;
-            if (next[T_AUTO] == 3 + at + i) next[T_AUTO] = 0;
-            if (next[T_BOOT] == 3 + at + i) next[T_BOOT] = 1;
+            e = slotAt(next, at + i);
+            e[0] = e[1] = 0;            // the color of banks 5 to 12 comes next
+            if (at < FIRST_SLOTS) for (j = 2; j < 8; ++j) e[j] = 0;
+            if (next[T_AUTO] == areaOf(at + i)) next[T_AUTO] = 0;
+            if (next[T_BOOT] == areaOf(at + i)) next[T_BOOT] = 1;
         }
-        for (i = 0; i < 16; ++i) next[T_NAME + at * 16 + i] = 0;
-        if (at != slot) for (i = 0; i < 3; ++i) next[T_RGB + at * 3 + i] = 0xFF;
+        for (i = 0; i < 16; ++i) nameAt(next, at)[i] = 0;
+        if (at != slot) for (i = 0; i < 3; ++i) rgbAt(next, at)[i] = 0xFF;
     }
     // A half-written bank must never be in the table.
-    for (i = 0; i < 256; ++i) s_unlisted[i] = next[i];
+    for (i = 0; i < PAGES; ++i) s_unlisted[i] = next[i];
     rc = Flash_WriteImage(ef, g_image, len, changed ? unlist : 0);
     if (rc != EOS_FLASH_OK) return finish(rc, "");
 
-    e = next + T_SLOT + slot * 8;
+    e = slotAt(next, slot);
     e[0] = (unsigned char)(span > 1 ? ANCHOR : SINGLE);
     e[1] = (unsigned char)(span >> 1);              // 1, 2, 4 become 0, 1, 2
-    e[6] = (unsigned char)(slot * SLOT_BYTES >> 16);
+    if (slot < FIRST_SLOTS) e[6] = (unsigned char)(slot * SLOT_BYTES >> 16);
     for (k = 1; k < span; ++k) e[k * 8] = SHADOW;
-    for (i = 0; i < 16; ++i) next[T_NAME + slot * 16 + i] = 0;
-    for (i = 0; i < REC_NAME && name[i]; ++i) next[T_NAME + slot * 16 + i] = (unsigned char)name[i];
-    e = next + T_RGB + slot * 3;
-    if (e[0] == 0xFF && e[1] == 0xFF && e[2] == 0xFF) for (i = 0; i < 3; ++i) e[i] = color[slot][i];
+    for (i = 0; i < 16; ++i) nameAt(next, slot)[i] = 0;
+    for (i = 0; i < REC_NAME && name[i]; ++i) nameAt(next, slot)[i] = (unsigned char)name[i];
+    e = rgbAt(next, slot);
+    if (e[0] == 0xFF && e[1] == 0xFF && e[2] == 0xFF) for (i = 0; i < 3; ++i) e[i] = color[slot & 3][i];
     // The new BIOS in the same place keeps its roles.
     if (keep && autoEf == ef) next[T_AUTO] = (unsigned char)ef;
     if (powerOn || (keep && boot == ef)) next[T_BOOT] = (unsigned char)ef;
@@ -408,7 +519,7 @@ static void resetConsole(void)
 void Rec_Restart(void)
 {
     unsigned int flash, served;
-    int ef = 3 + s_startSlot;
+    int ef = areaOf(s_startSlot);
     if (s_startSlot >= 0) {
         // This BIOS doesn't start at power-on, so start it once. Compare what the
         // board is about to serve with what is in flash.

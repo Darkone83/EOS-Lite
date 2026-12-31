@@ -19,6 +19,7 @@
 #define B_CRC        (BOARD_BYTES - 4)
 
 static unsigned char s_board[BOARD_BYTES];
+static unsigned char s_buf[UPD_IMAGE_MAX];      // not g_image, which can hold a loader to install
 static char s_text[128] = "";
 static void (*s_step)(const char* title, int permille) = 0;
 static const char* s_title = "";
@@ -159,6 +160,11 @@ int Backup_BankCount(int number)
     return n;
 }
 
+int Backup_Slots(int number)
+{
+    return readBoardFile(number) && s_board[B_SLOTS] > EOS_DESC_FIRST ? EOS_DESC_SLOTS : EOS_DESC_FIRST;
+}
+
 // Delete a backup's files and folder. 1 = nothing is left.
 static int removeFolder(int number)
 {
@@ -214,8 +220,12 @@ int Backup_Create(void)
     int number, base, slot, n, i;
 
     for (i = 0; i < BOARD_BYTES; ++i) s_board[i] = 0;
-    if (!Desc_GetPages(s_board + B_FIRST, s_board + B_SECOND) || !Desc_Load(&lay))
-        return result(0, "The board has no bank list to back up.", "");
+    n = Desc_GetPages(s_board + B_FIRST, s_board + B_SECOND);
+    if (!n) return result(0, "Can't read the bank list. Try again.", "");
+    if (n == 2 && Desc_Lost())
+        return result(0, "The bank list is lost, so there's no way to tell the BIOSes apart. Back up with EOS Lite Manager on a PC.", "");
+    if (n == 2) for (i = B_FIRST; i < B_SETTINGS; ++i) s_board[i] = 0;      // a new board. The loader is worth saving.
+    Desc_Load(&lay);
     s_board[0] = 'E'; s_board[1] = 'O'; s_board[2] = 'S'; s_board[3] = 'K';
     s_board[4] = 1;
     s_board[B_SLOTS] = (unsigned char)Desc_Slots();
@@ -233,19 +243,19 @@ int Backup_Create(void)
         n = slotLength(&lay, slot);
         if (!n) continue;
         s_title = lay.name[slot][0] ? lay.name[slot] : "BIOS";
-        if (!readArea(Desc_AreaOf(slot), g_image, n)) return stopped(number, Flash_Explain("Backup stopped. "));
+        if (!readArea(Desc_AreaOf(slot), s_buf, n)) return stopped(number, Flash_Explain("Backup stopped. "));
         bankFile(path, sizeof(path), base, slot, s_board + B_FIRST, s_board + B_SECOND);
-        if (!writeFile(path, g_image, n)) return stopped(number, "Backup stopped. Drive E is full or can't be written.");
+        if (!writeFile(path, s_buf, n)) return stopped(number, "Backup stopped. Drive E is full or can't be written.");
         put32(s_board + B_BANK + slot * 8, (unsigned int)n);
-        put32(s_board + B_BANK + slot * 8 + 4, Flash_Crc(g_image, n));
+        put32(s_board + B_BANK + slot * 8 + 4, Flash_Crc(s_buf, n));
     }
     if (Flash_CanWriteLoader()) {
         // The banks' half stays empty. Installing this file never touches banks.
         s_title = "EOS Lite Loader";
-        for (i = 0; i < UPD_LOADER_AT; ++i) g_image[i] = 0xFF;
-        if (!readArea(EOS_LOADER_AREA, g_image + UPD_LOADER_AT, EOS_LOADER_BYTES)) return stopped(number, Flash_Explain("Backup stopped. "));
+        for (i = 0; i < UPD_LOADER_AT; ++i) s_buf[i] = 0xFF;
+        if (!readArea(EOS_LOADER_AREA, s_buf + UPD_LOADER_AT, EOS_LOADER_BYTES)) return stopped(number, Flash_Explain("Backup stopped. "));
         add(path, sizeof(path), base, "Loader.bin");
-        if (!writeFile(path, g_image, UPD_IMAGE_MAX)) return stopped(number, "Backup stopped. Drive E is full or can't be written.");
+        if (!writeFile(path, s_buf, UPD_IMAGE_MAX)) return stopped(number, "Backup stopped. Drive E is full or can't be written.");
     }
     put32(s_board + B_CRC, Flash_Crc(s_board, B_CRC));
     add(path, sizeof(path), base, "Board.eos");
@@ -262,7 +272,7 @@ int Backup_OneBank(int idx)
     if (idx < 1 || !Bank_Occupied(idx)) return result(0, "This bank is empty.", "");
     n = Bank_Bytes(Bank_SizeCode(idx));
     s_title = Bank_Name(idx);
-    if (!readArea(Bank_Ef(idx), g_image, n)) return result(0, Flash_Explain("Backup stopped. "), "");
+    if (!readArea(Bank_Ef(idx), s_buf, n)) return result(0, Flash_Explain("Backup stopped. "), "");
     CreateDirectoryA(BKP_ROOT, NULL);
     base = addClean(path, sizeof(path), add(path, sizeof(path), 0, BKP_ROOT "\\"), Bank_Name(idx));
     for (i = 1; i <= BKP_MAX; ++i) {
@@ -271,7 +281,7 @@ int Backup_OneBank(int idx)
         add(path, sizeof(path), p, ".bin");
         if (GetFileAttributesA(path) == 0xFFFFFFFF) break;
     }
-    if (i > BKP_MAX || !writeFile(path, g_image, n)) return result(0, "Can't write the file to drive E.", "");
+    if (i > BKP_MAX || !writeFile(path, s_buf, n)) return result(0, "Can't write the file to drive E.", "");
     return result(1, "Saved: ", path);
 }
 
@@ -282,7 +292,7 @@ static int loadBank(int number, int slot)
     int base = folderPath(path, sizeof(path), number), n = (int)get32(s_board + B_BANK + slot * 8);
     path[base++] = '\\';
     bankFile(path, sizeof(path), base, slot, s_board + B_FIRST, s_board + B_SECOND);
-    if (readFile(path, g_image, n) && Flash_Crc(g_image, n) == get32(s_board + B_BANK + slot * 8 + 4)) return n;
+    if (readFile(path, s_buf, n) && Flash_Crc(s_buf, n) == get32(s_board + B_BANK + slot * 8 + 4)) return n;
     result(0, "Missing or damaged file: ", path + base);
     return 0;
 }
@@ -304,31 +314,72 @@ int Backup_Check(int number)
     return result(1, "The backup is complete.", "");
 }
 
-int Backup_Restore(int number)
+static int isTable(const unsigned char* p) { return p[0] == 'E' && p[1] == 'O' && p[2] == 'S' && p[3] == 'B'; }
+
+static int restoreBanks(int number)
 {
-    EosLayout none;
-    int slot, n, rc;
-    // Check every file before anything changes.
-    if (!Backup_Check(number)) return 0;
-    // Banks that are being written must not be in the list.
-    Desc_Load(&none);
-    Desc_InitEmpty(&none);
-    rc = Desc_Save(&none);
+    EosLayout keep;
+    int slot, n, i, rc, slots = s_board[B_SLOTS] > EOS_DESC_FIRST ? EOS_DESC_SLOTS : EOS_DESC_FIRST;
+    // Banks that are being written must not be in the list. The others stay in it.
+    Desc_Load(&keep);
+    for (slot = 0; slot <= EOS_DESC_SLOTS; ++slot) {
+        if (slot >= slots && slot < EOS_DESC_SLOTS) continue;
+        if (slot < EOS_DESC_SLOTS) {
+            if (keep.autoEf == Desc_AreaOf(slot)) keep.autoEf = 0;
+            keep.slot[slot].state = EOS_SLOT_FREE;
+            keep.slot[slot].sizeCode = EOS_SZC_256K;
+            keep.slot[slot].physBase = 0;
+        }
+        keep.color[slot] = 0xFFFFFFu;
+        for (i = 0; i <= EOS_NAME_CHARS; ++i) keep.name[slot][i] = 0;
+    }
+    if (keep.autoEf == EOS_EF_RECOVERY) keep.autoEf = 0;
+    keep.recUsed = 0;
+    keep.recSize = EOS_SZC_256K;
+    Desc_CheckNew();                    // the user chose to replace the list
+    rc = Desc_Save(&keep);
     Flash_OnProgress(flashStep);
     for (slot = 0; slot <= EOS_DESC_SLOTS && rc == EOS_FLASH_OK; ++slot) {
         if (!get32(s_board + B_BANK + slot * 8)) continue;
         n = loadBank(number, slot);
         s_title = slot == EOS_DESC_SLOTS ? "Restoring the recovery bank" : "Restoring the banks";
-        rc = n ? Flash_WriteImage(Desc_AreaOf(slot), g_image, n, 0) : EOS_FLASH_VERIFY;
+        rc = n ? Flash_WriteImage(Desc_AreaOf(slot), s_buf, n, 0) : EOS_FLASH_VERIFY;
     }
     Flash_OnProgress(0);
-    if (rc == EOS_FLASH_OK) rc = Desc_PutPages(s_board + B_FIRST, s_board + B_SECOND);
-    if (rc == EOS_FLASH_OK && s_board[B_HASSET]) {
+    if (rc == EOS_FLASH_OK && isTable(s_board + B_FIRST))
+        rc = Desc_PutPages(s_board + B_FIRST, slots > EOS_DESC_FIRST ? s_board + B_SECOND : 0);
+    return rc;
+}
+
+// 1 = nothing is saved there, so that board used the default settings.
+static int blankPage(const unsigned char* p)
+{
+    int i;
+    for (i = 0; i < 256 && p[i] == 0xFF; ++i) {}
+    return i == 256;
+}
+
+int Backup_Restore(int number, int what)
+{
+    int rc = EOS_FLASH_OK, set, blank;
+    // Check every file before anything changes.
+    if (!Backup_Check(number)) return 0;
+    if (!Desc_Ready()) {
+        Config_Load();
+        if (!Desc_Ready()) return result(0, "Can't read the bank list. Nothing was written. Try again.", "");
+    }
+    blank = blankPage(s_board + B_SETTINGS);
+    set = s_board[B_HASSET] && (blank || Config_PageOk(s_board + B_SETTINGS));
+    if (what == BKP_SETTINGS && !set) return result(0, "This backup has no usable loader settings. Nothing was written.", "");
+    if (what & BKP_BANKS) rc = restoreBanks(number);
+    if (rc == EOS_FLASH_OK && (what & BKP_SETTINGS) && set) {
         rc = Flash_EraseBlock(EOS_SETTINGS_BANK, 0);
-        if (rc == EOS_FLASH_OK) rc = Flash_ProgramPage(EOS_SETTINGS_BANK, 0, s_board + B_SETTINGS);
+        if (rc == EOS_FLASH_OK && !blank) rc = Flash_ProgramPage(EOS_SETTINGS_BANK, 0, s_board + B_SETTINGS);
     }
     Flash_Prepare(0x1);
     Config_Load();                      // bank list and settings again
     if (rc != EOS_FLASH_OK) return result(0, "The restore did not finish. Restore the same backup again. ", Flash_Explain(""));
-    return result(1, "The backup is restored.", "");
+    if (what == BKP_SETTINGS) return result(1, "The loader settings are restored.", "");
+    if ((what & BKP_SETTINGS) && !set) return result(1, "The banks are restored. The loader settings in this backup are damaged, so yours stay.", "");
+    return result(1, what & BKP_SETTINGS ? "The banks and loader settings are restored." : "The banks are restored.", "");
 }

@@ -5,15 +5,15 @@
 # EOS Lite
 
 **A compact original Xbox modchip by Darkone83**  
-Firmware **[r0.14.4](docs/EOS-Lite-r0.14.4-Release-Notes.md)** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+Firmware **[r0.14.4](docs/EOS-Lite-r0.14.4-Release-Notes.md)** · Desktop Manager **1.5** · Loader **0.4.1** · Recovery **0.2.0** · Updater **0.2.0**
 
-**[Bare-wire installation](#bare-wire-installation)** · **[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · [RC1 release notes](docs/EOS-Lite-RC1-Release-Notes.md) · [USB setup guide](tools/README.md#web-manager)
+**[Bare-wire installation](#bare-wire-installation)** · **[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · **[December 30 release notes](docs/EOS-Lite-2026-12-30-Release-Notes.md)** · [USB setup guide](tools/README.md#web-manager)
 
 EOS Lite lets you keep up to twelve 256 KiB BIOS images on a Waveshare ESP32-C6-Zero. Boot straight into your favorite BIOS or start in Loader to switch banks, flash a new image or change the LED color for each bank.
 
 You can [back up your banks or update Loader](Updater/README.md) right from the Xbox dashboard. For a full backup, disconnect the board from the Xbox and connect it to your computer over USB. Use [Web Manager](tools/README.md#web-manager) or [Desktop Manager](tools/README.md#backups-and-loader-updates).
 
-**Already running RC1?** The [r0.14.4 firmware update](docs/EOS-Lite-r0.14.4-Release-Notes.md) is for Loader and Recovery images built with PrometheOS 1.6.0 Xenium. If the stock RC1 bundle works for you, you can stay on r0.14.3.
+**Already running [RC1](docs/EOS-Lite-RC1-Release-Notes.md)?** The [r0.14.4 firmware update](docs/EOS-Lite-r0.14.4-Release-Notes.md) is for Loader and Recovery images built with PrometheOS 1.6.0 Xenium. If the stock RC1 bundle works for you, you can stay on r0.14.3.
 
 **If Loader won’t start**, an installed copy of [Recovery](Recovery/README.md#repair-the-loader) can take over. Open its web page from another device on your network and upload a packed Loader image. Recovery keeps the upload in RAM, so the repair works without a hard drive. Your BIOS banks stay intact. To start Recovery manually, use the [Recovery bridge](PCB/README.md#recovery-bridge) on the back of the carrier.
 
@@ -24,7 +24,7 @@ You can [back up your banks or update Loader](Updater/README.md) right from the 
 
 ## Getting started
 
-**Upgrading from r0.12.1 or changing the flash layout?** Use Desktop Manager 1.4 and follow the [migration steps](docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121). Web Manager can stage an erased board or a board with a matching EOS Lite layout.
+**Upgrading from r0.12.1 or changing the flash layout?** Use Desktop Manager 1.5 and follow the [migration steps](docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121). Web Manager can stage an erased board or a board with a matching EOS Lite layout.
 
 1. Choose a [bare-wire installation](#bare-wire-installation) or the [V1.1 carrier PCB](PCB/README.md#v11-production-files). Xbox 1.6 requires an LPC rebuild including LFRAME# at pin 3. Leave D0 disconnected on that revision.
 2. **Flash the ESP32-C6-Zero before wiring it to the Xbox.** If it’s already installed, disconnect it from the console before attaching USB. Open [Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge and choose **Connect USB**. If you’ve used this board before, choose **Backup** first and keep the file private.
@@ -61,7 +61,7 @@ A 512 KiB image uses two adjacent slots and a 1 MiB image uses four. A full set 
 - **Select a bank without a PC.** While the Xbox is running normally, press the module's BOOT button for about half a second and release. The LED previews the next populated selection for the next power-on.
 - **Request Recovery.** With a Recovery image installed, hold BOOT for five seconds while the console is running. Wait for the rainbow LED and power-cycle the console. Holding BOOT during power-up enters the C6 download mode.
 - **Force Recovery at power-on.** With power and USB disconnected, close the [Recovery bridge](PCB/README.md#recovery-bridge). **Restart** in Recovery tries the selected Loader or BIOS once. Power off and reopen the bridge to resume normal cold starts.
-- **Replace an installed Loader.** Use [Updater 0.1.0](Updater/README.md#update-loader) from a working dashboard or [Recovery](Recovery/README.md#repair-the-loader) if Loader fails to start. Over USB, [Web Manager → Repair](tools/README.md#web-manager) can target Bank 0 alone. **Replacing Loader through Desktop Manager 1.4 backs up and erases the board.** See the [operation table](tools/README.md#backups-and-loader-updates).
+- **Replace an installed Loader.** Use [Updater 0.2.0](Updater/README.md#update-loader) from a working dashboard or [Recovery](Recovery/README.md#repair-the-loader) if Loader fails to start. Over USB, [Web Manager → Repair](tools/README.md#web-manager) can target Bank 0 alone. [Desktop Manager 1.5](tools/README.md#update-loader-over-usb) backs up the board, then replaces only Loader. See the [operation table](tools/README.md#backups-and-loader-updates).
 - **Start the onboard BIOS.** Earlier compatible consoles need a switchable D0 connection to the carrier. Grounding D0 permanently prevents TSOP selection.
 
 ## Project files
@@ -82,7 +82,7 @@ A 512 KiB image uses two adjacent slots and a 1 MiB image uses four. A full set 
 
 EOS Lite builds on [EOS](https://github.com/Darkone83/EOS) and [EOS Loader](https://github.com/Darkone83/EOS_Loader). [ModXo](https://github.com/Team-Resurgent/Modxo) and [OpenXenium](https://github.com/Ryzee119/OpenXenium) informed the LPC and bank design.
 
-**Loader 0.4.0 and Recovery 0.1.0** are each distributed as a combined program under the [GNU General Public License, version 3](3rd-party/GPL-3.0.txt). Both include adaptations from PrometheOS.
+**Loader 0.4.1 and Recovery 0.2.0** are each distributed as a combined program under the [GNU General Public License, version 3](3rd-party/GPL-3.0.txt). Both include adaptations from PrometheOS.
 
 Original EOS Lite contributions remain available under the [MIT license](LICENSE). Third-party components retain their own terms, including the GPLv2-or-later grant for XKUtils. See the [component credits](3rd-party/README.md) and [redistribution guide](docs/LICENSE-NOTES.md) for details.
 

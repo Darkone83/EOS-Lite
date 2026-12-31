@@ -100,7 +100,7 @@ static void sendInfo(void)
     p = addJson(s_text, p, Flash_Version());
     p = add(s_text, p, Rec_LoaderBroken() ? ",\"broken\":true" : ",\"broken\":false");
     p = add(s_text, p, ",\"banks\":[");
-    for (i = 0; i < REC_SLOTS; ++i) {
+    for (i = 0; i < Rec_Slots(); ++i) {
         Rec_Bank(i, &b);
         if (i) p = add(s_text, p, ",");
         p = add(s_text, p, "{\"name\":");
@@ -186,7 +186,8 @@ static void parse(void)
         ++p;
         if (p[0] && p[1] == '=') {
             v = p + 2;
-            if (p[0] == 'b' && v[0] >= '1' && v[0] <= '4') s_slot = v[0] - '1';
+            if (p[0] == 'b' && v[0] >= '1' && v[0] <= '9')      // 1 to 12
+                s_slot = v[1] >= '0' && v[1] <= '9' ? (v[0] - '0') * 10 + v[1] - '1' : v[0] - '1';
             if (p[0] == 'p') s_powerOn = v[0] == '1';
             if (p[0] == 'n') {
                 // The page sends only letters, digits, and "._-+". A plus is a space.
@@ -250,7 +251,7 @@ static void handle(void)
         else if (type != (s_route == R_LOADER ? REC_LOADER : REC_BIOS))
             result(0, "This is an EOS Lite image. Use Install EOS Lite instead");
         else if (type == REC_BIOS && !Rec_SlotOk(s_slot, n))
-            result(0, n == 0x100000 ? "A 1 MB BIOS needs bank 1" : "A 512 KB BIOS needs bank 1 or 3");
+            result(0, n == 0x100000 ? "A 1 MB BIOS starts at bank 1, 5, or 9" : "A 512 KB BIOS starts at an odd bank");
         else {
             ok = type == REC_LOADER ? Rec_InstallLoader() : Rec_InstallBios(s_slot, n, s_name, s_powerOn);
             result(ok, Rec_Message());

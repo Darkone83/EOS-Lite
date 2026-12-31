@@ -177,6 +177,11 @@ static int sumOk(const unsigned char* buf)
     return (sum & 0xFFFF) == stored;
 }
 
+int Config_PageOk(const unsigned char* p)
+{
+    return p[0] == 'E' && p[1] == 'O' && p[2] == 'S' && p[3] == 'S' && p[4] >= 1 && sumOk(p);
+}
+
 // Write one 256-byte page, then read it back.
 static int writePage(int bank, const unsigned char* buf)
 {

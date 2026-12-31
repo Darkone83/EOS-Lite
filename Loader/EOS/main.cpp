@@ -317,6 +317,7 @@ static void GotoPhase(AppPhase p)
     Lcd_SetContext(PhaseName(p), 0);   // LCD row-0 context follows the screen
     // The LED follows the theme accent, except where a bank is highlighted.
     LoaderLed(-1);
+    if ((p == PH_BANKSEL || p == PH_BANKMGMT) && !Bank_ListOk()) Bank_Refresh();     // try again
     if (p == PH_BANKSEL) { s_bankSel = 0; Desc_Load(&s_layout); }
     if (p == PH_BANKMGMT) { s_mgmtSel = 0; Desc_Load(&s_layout); }
     if (p == PH_SETTINGS) Settings_Enter();
@@ -743,7 +744,7 @@ static void buildMgmtRow(char* out, int idx)
             p = appendStr(out, p, sizeStr(Bank_SizeCode(idx)));
             p = appendStr(out, p, " READY]");
         }
-        else p = appendStr(out, p, "[EMPTY]");
+        else p = appendStr(out, p, Bank_ListOk() ? "[EMPTY]" : "[NOT READ]");
         if (Bank_IsAutoBoot(idx)) appendStr(out, p, " [AUTO]");
     }
 }
@@ -2512,6 +2513,7 @@ static void BankMgmt_DrawDetails(int idx)
     owner = mgmtSlotOwner(slot);
 
     if (Bank_IsBoot(idx)) status = "SYSTEM";
+    else if (!Bank_ListOk()) status = "NOT READ";
     else if (slot >= 0 && state == EOS_SLOT_SHADOW) status = "RESERVED";
     else if (Bank_IsLocked(idx)) status = "LOCKED";
     else if (Bank_Occupied(idx)) status = "READY";

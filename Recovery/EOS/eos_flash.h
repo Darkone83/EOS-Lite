@@ -9,12 +9,15 @@
 // Areas, by bank number:
 //   0x3-0x6  banks 1 to 4 (four 256 KiB slots that share 1 MiB)
 //   0xB      the loader's 1 MiB
+//   16-23    banks 5 to 12 (eight 256 KiB slots that share 2 MiB)
 //   0xF      bank table
 //   0x1,0x2  what runs now: in recovery mode, this program. Read only.
 //
 // RXDK / MSVC2003 / C89: declarations before statements, no CRT.
 #pragma once
 
+// First number for banks 5 to 12. The board's table uses the same numbers.
+#define EOS_AREA_MORE      16
 #define EOS_LOADER_AREA    0x0B
 #define EOS_LOADER_BYTES   (1024 * 1024)
 
@@ -64,7 +67,10 @@ int Flash_Prepare(int bankEf);
 // CRC-32 of a bank, from flash or (served = 1) as the Xbox gets it. Needs r0.11.2.
 int Flash_BankCrc(int bankEf, int served, unsigned int* crc);
 int Flash_CanCrc(void);
-// Select a bank for the next warm reset. Returns 1 if the board accepted it.
+// 1 if the firmware knows banks 5 to 12 (r0.14.0 or later).
+int Flash_CanMore(void);
+// Select a bank for the next warm reset. Returns 1 if the board accepted it. For
+// banks 5 to 12, call Flash_Prepare first, because that chooses which one.
 int Flash_Select(int bankEf);
 
 // The firmware's recovery status. Bit 0: recovery mode runs. Bits 4 to 6: why.

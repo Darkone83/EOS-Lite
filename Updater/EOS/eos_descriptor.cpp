@@ -31,6 +31,7 @@ static unsigned char s_page[256];       // last table read, so unknown fields su
 static unsigned char s_more[256];       // the second page
 static int s_cached = 0;                // 1 = both match the board
 static int s_slots = 0;                 // 4 or 12. Decided once, because it numbers the banks.
+static int s_newOk = 0;                 // 1 = a new table is fine
 
 static int tag(const unsigned char* p, const char* s)
 {
@@ -104,6 +105,34 @@ static unsigned char* nameAt(unsigned char* first, unsigned char* second, int sl
     return first + OFF_NAME + slot * 16 + k;
 }
 
+int Desc_Ready(void) { return s_cached; }
+
+static int hasTable(void) { return tag(s_page, "EOSB") && tag(s_page + OFF_LITE, "LITE"); }
+
+int Desc_Lost(void)
+{
+    unsigned char pg[256];
+    int slot, i, any, same;
+    if (!s_cached || hasTable()) return 0;
+    for (slot = 0; slot <= EOS_DESC_SLOTS; ++slot) {
+        if (slot >= Desc_Slots() && slot < EOS_DESC_SLOTS) continue;
+        // Unreadable counts as used.
+        if (Flash_ReadPage(Desc_AreaOf(slot), 0, pg) != EOS_FLASH_OK) return 1;
+        any = 0; same = 1;
+        for (i = 0x80; i < 0x90; ++i) { if (pg[i] != 0xFF) same = 0; if (pg[i]) any = 1; }
+        if (any && !same) return 1;
+    }
+    return 0;
+}
+
+int Desc_CheckNew(void)
+{
+    if (!s_cached) return EOS_FLASH_TIMEOUT;
+    if (hasTable() || s_newOk) return EOS_FLASH_OK;
+    s_newOk = 1;
+    return Desc_Lost() ? EOS_FLASH_NOLIST : EOS_FLASH_OK;
+}
+
 int Desc_Load(EosLayout* out)
 {
     int i, k;
@@ -175,8 +204,10 @@ int Desc_Save(const EosLayout* lay)
     // If the last read failed, lay doesn't have the board's banks in it. Saving it
     // would lose them.
     if (!s_cached) return EOS_FLASH_TIMEOUT;
+    rc = Desc_CheckNew();
+    if (rc != EOS_FLASH_OK) return rc;
     // Keep fields that this version doesn't know about.
-    keep = tag(s_page, "EOSB") && tag(s_page + OFF_LITE, "LITE");
+    keep = hasTable();
     for (i = 0; i < 256; ++i) { pg[i] = keep ? s_page[i] : 0; more[i] = s_more[i]; }
     putTag(pg, "EOSB");
     pg[4] = 1;
@@ -228,11 +259,12 @@ int Desc_Save(const EosLayout* lay)
 int Desc_GetPages(unsigned char* first, unsigned char* second)
 {
     EosLayout lay;
-    int i;
+    int i, ok;
     s_cached = 0;
-    if (!Desc_Load(&lay)) return 0;
+    ok = Desc_Load(&lay);
+    if (!s_cached) return 0;
     for (i = 0; i < 256; ++i) { first[i] = s_page[i]; second[i] = Desc_Slots() > SLOTS_1 ? s_more[i] : 0; }
-    return 1;
+    return ok ? 1 : 2;
 }
 
 int Desc_PutPages(const unsigned char* first, const unsigned char* second)
@@ -240,7 +272,7 @@ int Desc_PutPages(const unsigned char* first, const unsigned char* second)
     int rc;
     s_cached = 0;
     rc = writePage(0, first, s_page);
-    if (rc == EOS_FLASH_OK && Desc_Slots() > SLOTS_1) rc = writePage(1, second, s_more);
+    if (rc == EOS_FLASH_OK && second && Desc_Slots() > SLOTS_1) rc = writePage(1, second, s_more);
     if (rc == EOS_FLASH_OK) s_cached = 1;
     return rc;
 }
@@ -307,6 +339,8 @@ int Desc_SetColor(int idx, unsigned int rgb)
     EosLayout lay;
     int slot = Desc_ColorSlot(idx);
     if (slot < 0) return EOS_FLASH_REFUSED;
+    // Without a table, idx can mean another bank.
+    if (!s_cached) { Desc_Load(&lay); return EOS_FLASH_TIMEOUT; }
     Desc_Load(&lay);
     lay.color[slot] = rgb & 0xFFFFFFu;
     return Desc_Save(&lay);

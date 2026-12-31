@@ -22,6 +22,7 @@ struct EosBank {
 
 static EosBank s_banks[EOS_BANK_MAX];
 static int     s_ready = 0;
+static int     s_listOk = 0;            // 1 = s_banks shows what the board holds
 static unsigned int s_crc[EOS_BANK_MAX];
 static unsigned char s_crcOk[EOS_BANK_MAX];
 
@@ -56,6 +57,7 @@ void Bank_Refresh(void)
     EosLayout lay;
     int i, st, slot;
     Desc_Load(&lay);
+    s_listOk = Desc_Ready();
     for (i = 0; i < EOS_BANK_MAX; ++i) {
         s_banks[i].occupied = 0;
         s_banks[i].size_code = EOS_BANK_SIZE_256K;
@@ -89,12 +91,25 @@ static int okIdx(int idx)
     return idx >= 0 && idx < Bank_Count();
 }
 
+int Bank_ListOk(void) { return s_listOk; }
+
+// Every change starts here. If the table can't be read, each bank looks empty, and
+// index 5 can be recovery instead of bank 5. So never write from such a list, even
+// if the table can be read now: the user chose from the wrong one.
+static int readList(EosLayout* lay)
+{
+    int shown = s_ready && s_listOk;
+    Desc_Load(lay);
+    if (shown && Desc_Ready()) return EOS_BANK_OK;
+    Bank_Refresh();
+    return EOS_BANK_ERR_LIST;
+}
+
 int Bank_Save(void)
 {
     EosLayout lay;
-    int i, rc;
-    if (!s_ready) Bank_Refresh();
-    Desc_Load(&lay);
+    int i, rc = readList(&lay);
+    if (rc != EOS_BANK_OK) return rc;
     lay.autoEf = 0;
     for (i = 1; i < Bank_Count(); ++i) {
         if (!s_banks[i].occupied) { lay.name[slotOf(i)][0] = 0; continue; }
@@ -250,6 +265,8 @@ int Bank_Flash(int idx, const unsigned char* data, int len, const char* name, in
     unsigned int color;
 
     if (outIdx) *outIdx = idx;
+    rc = readList(&lay);
+    if (rc != EOS_BANK_OK) return rc;
     if (!okIdx(idx) || Bank_IsLocked(idx)) return EOS_BANK_ERR_LOCKED;
     if (len != Bank_Bytes(0) && len != Bank_Bytes(1) && len != Bank_Bytes(2)) return EOS_BANK_ERR_SIZE;
     while (len > Bank_Bytes(0)) {       // store repeated data once
@@ -264,8 +281,9 @@ int Bank_Flash(int idx, const unsigned char* data, int len, const char* name, in
     for (i = 0x80; i < 0x90; ++i) { if (data[i] != 0xFF) same = 0; if (data[i]) any = 1; }
     if (same || !any) return EOS_BANK_ERR_BLANK;
     code = len == Bank_Bytes(0) ? 0 : len == Bank_Bytes(1) ? 1 : 2;
+    rc = Desc_CheckNew();
+    if (rc != EOS_FLASH_OK) return rc;
 
-    Desc_Load(&lay);
     slot = slotOf(idx);
     if (slot == EOS_DESC_SLOTS) {
         wasUsed = lay.recUsed;
@@ -315,8 +333,9 @@ int Bank_Delete(int idx)
     EosLayout lay;
     int slot, code, rc;
     forgetCrcs();
+    rc = readList(&lay);
+    if (rc != EOS_BANK_OK) return rc;
     if (!okIdx(idx) || Bank_IsLocked(idx)) return EOS_BANK_ERR_LOCKED;
-    Desc_Load(&lay);
     slot = slotOf(idx);
     if (slot == EOS_DESC_SLOTS) {
         if (!lay.recUsed) return EOS_BANK_ERR_EMPTY;
@@ -360,6 +379,8 @@ const char* Bank_Error(int rc)
     case EOS_BANK_ERR_COPY:    return "The board's copy of this bank is wrong. Try again";
     case EOS_BANK_ERR_FLASH:   return s_failed;
     case EOS_BANK_ERR_EMPTY:   return "This bank is empty";
+    case EOS_BANK_ERR_LIST:    return "Can't read the bank list. Nothing was written. Try again";
+    case EOS_FLASH_NOLIST:     return "Bank list lost, but banks hold data. Repeat to make a new list";
     case EOS_FLASH_REFUSED:
         return Flash_Present() ? Flash_Explain("Board refused: ") : "EOS Lite firmware not found";
     case EOS_FLASH_TIMEOUT:    return Flash_Explain("Board not answering: ");

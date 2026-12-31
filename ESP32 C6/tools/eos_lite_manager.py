@@ -20,19 +20,25 @@ Run without a command to open the window. Commands:
   python eos_lite_manager.py brightness 40
   python eos_lite_manager.py backup
   python eos_lite_manager.py restore full-flash.bin
+  python eos_lite_manager.py restore-banks "Backup 01" --bank 1 --bank 5
   python eos_lite_manager.py firmware
   python eos_lite_manager.py loader my-packed-loader.bin
+  python eos_lite_manager.py loader my-packed-loader.bin --clean
+  python eos_lite_manager.py remove-loader --start 2
   python eos_lite_manager.py recovery-mode my-packed-recovery.bin
 
-"loader" backs up and erases the whole board if a loader is already installed.
-You then need to flash your BIOS files again.
+"loader" backs up the board, then replaces only the loader. Your banks and settings
+stay. With --clean, it erases the board, installs everything again, and puts your
+banks and settings back from the backup.
+
+"restore-banks" also reads the backups that EOS Lite Updater saves on the Xbox.
 
 To choose a port, add -p before the command, such as -p COM9 on Windows,
 -p /dev/cu.usbmodem101 on macOS, or -p /dev/ttyACM0 on Linux.
 """
-import argparse, hashlib, importlib.util, os, re, struct, subprocess, sys, tempfile, threading, time, zlib
+import argparse, collections, hashlib, importlib.util, os, re, struct, subprocess, sys, tempfile, threading, time, zlib
 
-MANAGER = '1.4'
+MANAGER = '1.5'
 FLASH_BYTES = 0x800000
 
 SLOT = 0x40000
@@ -41,6 +47,7 @@ RESCUE_AT = 0x700000                     # image for recovery mode, since r0.13.
 MORE_AT = 0x500000                       # banks 5 to 12, since r0.14.0
 IMAGE_BYTES = 0x200000
 TABLES = (META + 0x1000, META + 0x2000)
+SETTINGS_AT = META + 0x3000              # one page, written by the loader
 OLD_BIOS = 0x180000                      # where r0.7.2 and earlier keep the BIOS
 SIZES = {SLOT << i: i for i in range(3)}
 REC = 4
@@ -277,6 +284,15 @@ class Copy:
         return self.data[at:at+n]
 
 
+class Part:
+    """One area of the flash, read once. esptool needs seconds for each read."""
+    def __init__(self, flash, at, n):
+        self.at, self.data = at, flash.read(at, n)
+
+    def read(self, at, n):
+        return self.data[at-self.at:at-self.at+n]
+
+
 class Table:
     """The bank table. A slot is None, 'part', or a size code."""
     def __init__(self):
@@ -289,6 +305,8 @@ class Table:
         self.version = None              # firmware, not stored either
         self.rescue = False              # image for recovery mode
         self.rescue_space = False        # the partition for it
+        self.loader_info = self.rescue_info = None   # Packed, without data
+        self.settings = None
 
     @property
     def rec(self):
@@ -354,6 +372,7 @@ class Table:
         t = Table.parse(self.pack())
         t.loader, t.version = self.loader, self.version
         t.rescue, t.rescue_space = self.rescue, self.rescue_space
+        t.loader_info, t.rescue_info, t.settings = self.loader_info, self.rescue_info, self.settings
         return t
 
     def size(self, i):
@@ -490,8 +509,143 @@ def kernel_version(b):
     """Return the boot kernel's version, such as (1, 6), or None. 1.5.0 has no banner."""
     if hashlib.md5(b[0x180000:0x1C0000]).hexdigest() == '6b26c881090968d0cbaa6df5476b87c0':
         return 1, 5
-    found = re.search(rb'__ (\d+)\.(\d+)\.\d+ ', b[0x1BFF00:0x1C0000])
+    return banner(b[0x1BFF00:0x1C0000])
+
+
+TAG = 0xDF000                            # in the half that goes on the board. See eos_tag.py.
+TAG_KINDS = {1: 'loader', 2: 'recovery'}
+TITLE = {'loader': 'EOS Lite Loader', 'recovery': 'EOS Lite Recovery'}
+# What a packed image is. version and needs come from its tag, and kernel from its banner.
+Packed = collections.namedtuple('Packed', 'kind version needs kernel name data')
+
+
+def read_tag(b):
+    """Return (kind, version, oldest firmware, checksum), or None without a tag."""
+    v = struct.unpack('<4sBB3B3BI', b[:16])
+    return (TAG_KINDS.get(v[2]), v[3:6], v[6:9], v[9]) if v[:2] == (b'EOSP', 1) else None
+
+
+def on_board(flash, at, kind):
+    """What is known about an image on the board. Its checksum would need the whole image."""
+    if loader_sizes(flash.read(at, 16)) is None:
+        return None
+    end = Part(flash, at + 0xBFF00, TAG + 16 - 0xBFF00)
+    tag = read_tag(end.read(at + TAG, 16)) or (None, None, (0, 0, 0))
+    return Packed(kind, tag[1], tag[2], banner(end.read(at + 0xBFF00, 0x100)), TITLE[kind], None)
+
+
+def banner(b):
+    found = re.search(rb'__ (\d+)\.(\d+)\.\d+ ', b)
     return tuple(map(int, found.groups())) if found else None
+
+
+def read_packed(path, kind='loader'):
+    """Check a packed image and its tag. An image without a tag is fine."""
+    data, name = read_loader(path), os.path.basename(path)
+    tag = read_tag(data[TAG:])
+    if not tag:
+        return Packed(kind, None, (0, 0, 0), kernel_version(b'\0' * LOADER_AT + data), name, data)
+    if zlib.crc32(data[:TAG] + b'\xff' * 16 + data[TAG+16:]) != tag[3]:
+        raise Stop('%s is damaged. Its checksum does not match. Pack it again, or copy it again.' % name)
+    if tag[0] != kind:
+        raise Stop('%s is %s, not %s. Nothing was written.' % (name, TITLE.get(tag[0], 'another product'), TITLE[kind]))
+    return Packed(kind, tag[1], tag[2], kernel_version(b'\0' * LOADER_AT + data), name, data)
+
+
+def packed_kind(path):
+    """'loader' or 'recovery', to decide what to do with a file."""
+    with open(path, 'rb') as f:
+        f.seek(LOADER_AT + TAG)
+        b = f.read(16)
+    return (read_tag(b) or ('loader',))[0] if len(b) == 16 else 'loader'
+
+
+def title(p):
+    return '%s %s' % (TITLE[p.kind], dotted(p.version)) if p.version else TITLE[p.kind]
+
+
+# Compatibility. Files that can never work raise Stop where they are read. Everything
+# else is a finding, so that older versions stay possible.
+NOTE, WARN = 'note', 'warning'
+
+
+class Change:
+    """The board as it is, and as it would be."""
+    def __init__(self, table=None, firmware=None, loader=None, rescue=None, banks=None):
+        self.table = t = table or Table()
+        self.was, self.firmware = t.version, firmware or t.version or (0, 0, 0)
+        self.new_firmware = firmware
+        self.new_loader, self.new_rescue = loader, rescue
+        self.old_loader, self.old_rescue = t.loader_info, t.rescue_info
+        self.loader = loader or t.loader_info
+        self.rescue = rescue or t.rescue_info
+        self.more = any(t.size(i) for i in MORE) if banks is None else any(i in MORE for i in banks)
+
+
+def older(new, old):
+    return bool(new and old and new.version and old.version and new.version < old.version)
+
+
+def new_kernel(p):
+    return bool(p and p.kernel and p.kernel >= (1, 6))
+
+
+HAVE = 'The board would have %s.'       # newer firmware solves a finding that ends with this
+# Level, what the finding is about, test, words. A warning that is already true today shows
+# only if the change installs what it is about.
+RULES = (
+    (WARN, 'new_loader', lambda c: new_kernel(c.loader) and c.firmware < (0, 14, 4),
+     lambda c: 'The loader uses the PrometheOS 1.6 kernel, which often fails to start with firmware before 0.14.4. '
+               + HAVE % dotted(c.firmware)),
+    (WARN, 'new_rescue', lambda c: new_kernel(c.rescue) and c.firmware < (0, 14, 4),
+     lambda c: 'The recovery mode image uses the PrometheOS 1.6 kernel, which often fails to start with firmware before '
+               '0.14.4. ' + HAVE % dotted(c.firmware)),
+    (WARN, 'new_loader', lambda c: c.loader and c.loader.needs > c.firmware and not (new_kernel(c.loader) and c.firmware < (0, 14, 4)),
+     lambda c: '%s needs firmware %s or later. ' % (title(c.loader), dotted(c.loader.needs)) + HAVE % dotted(c.firmware)),
+    (WARN, 'new_rescue', lambda c: c.rescue and c.rescue.needs > c.firmware >= (0, 13, 0) and not (new_kernel(c.rescue) and c.firmware < (0, 14, 4)),
+     lambda c: '%s needs firmware %s or later. ' % (title(c.rescue), dotted(c.rescue.needs)) + HAVE % dotted(c.firmware)),
+    (WARN, 'new_firmware', lambda c: c.more and c.firmware < (0, 14, 0),
+     lambda c: 'Banks 5 to 12 hold BIOS files. Firmware before 0.14.0 cannot use these banks, and can overwrite them. '
+               'The app backs up the board first.'),
+    (WARN, 'new_firmware', lambda c: c.rescue and c.firmware < (0, 13, 0),
+     lambda c: 'Firmware before 0.13.0 has no recovery mode, so the installed image would not start.'),
+    (WARN, 'new_loader', lambda c: c.more and c.loader and c.loader.version and c.loader.version < (0, 4, 0),
+     lambda c: '%s does not list banks 5 to 12. The BIOS files there stay, but you cannot choose them on the Xbox.' % title(c.loader)),
+    (NOTE, None, lambda c: older(c.new_loader, c.old_loader),
+     lambda c: 'This loader is older than the installed one, %s. It ignores settings that it does not know.' % dotted(c.old_loader.version)),
+    (NOTE, None, lambda c: older(c.new_rescue, c.old_rescue),
+     lambda c: 'This recovery image is older than the installed one, %s.' % dotted(c.old_rescue.version)),
+    (NOTE, None, lambda c: any(p and not p.version for p in (c.new_loader, c.new_rescue)),
+     lambda c: 'This image has no version tag, so the app cannot check which firmware it needs.'),
+    (NOTE, None, lambda c: c.new_firmware and c.was and c.new_firmware < c.was,
+     lambda c: 'This firmware is older than the installed one, %s.' % dotted(c.was)),
+)
+
+
+def findings(change):
+    today = Change(change.table)
+    return [(level, words(change)) for level, about, test, words in RULES
+            if test(change) and (level == NOTE or getattr(change, about) or not test(today))]
+
+
+def newer_helps(found):
+    return any(HAVE[:-3] in words for words in warnings(found))
+
+
+def warnings(found):
+    return [words for level, words in found if level == WARN]
+
+
+def accept(found, allow, say=print):
+    """For the commands: show every finding, and ask once if one is a warning. --yes is not enough."""
+    for level, words in found:
+        say('%s: %s' % (level.capitalize(), words))
+    if not warnings(found) or allow:
+        return
+    if not sys.stdin or not sys.stdin.isatty():
+        raise Stop('Add --allow-incompatible to go ahead. Nothing was written.')
+    if input('This can leave you with a board that does not start. Type continue to go ahead: ').strip().lower() != 'continue':
+        raise Stop('Canceled. Nothing was written.')
 
 
 def read_loader(path):
@@ -538,7 +692,7 @@ def loader_name(path):
 
 def install_rescue(flash, path, say):
     """Write the image for recovery mode. The Xbox can't change it."""
-    data = read_loader(path)
+    data = read_packed(path, 'recovery').data
     if not has_rescue_space(flash):
         raise Stop('Recovery mode needs EOS Lite firmware 0.13.0 or later. Update the firmware first. Your banks stay '
                    'in place. Nothing was written.')
@@ -626,26 +780,153 @@ def store_file(path, data):
             raise Stop('%s did not save correctly. Check the disk.' % path)
 
 
+# Loader settings: one page. The loader ignores a page without the right checksum.
+def settings_ok(p):
+    return bool(p) and len(p) == 256 and p[:4] == b'EOSS' and p[4] >= 1 and sum(p[:254]) & 0xFFFF == p[254] | p[255] << 8
+
+
+def settings_text(p):
+    """Say what the settings are. Return a list of lines."""
+    if not p or p == b'\xff' * 256:
+        return ['Loader settings: defaults']
+    if not settings_ok(p):
+        return ['Loader settings: damaged']
+    out, v = ['Loader settings:'], p[4]
+    out.append('  Theme: ' + ('from the hard drive' if v >= 5 and p[234] and p[235] else 'number %d' % (p[5] + 1)))
+    track = p[7:231].split(b'\0')[0].decode('ascii', 'replace') if v >= 2 else ''
+    out.append('  Music: %s%s' % ('on' if v >= 2 and p[6] else 'off', ', ' + track if track else ''))
+    if v >= 3:
+        out.append('  Fan: ' + ('%d%%' % p[232] if p[231] else 'automatic'))
+    if v >= 4:
+        out.append('  Automatic start: after %d seconds' % p[233])
+    if v >= 6:
+        out.append('  System information card: ' + ('on' if p[240] & 2 else 'off'))
+        out.append('  Menu layout: ' + ('Classic', 'Grid', 'Bubbles', 'Orbit')[p[240] >> 3 & 3])
+    if v >= 7:
+        out.append('  Drives: ' + dict(enumerate(('hard drive and DVD', 'no DVD, legacy', 'no DVD, modern', 'two hard drives'))).get(p[241], 'unknown'))
+    return out
+
+
+# Backup folders. EOS Lite Updater on the Xbox writes and reads the same files:
+#   Bank 05 Name.bin, Recovery bank.bin   one file per BIOS
+#   Loader.bin                            2 MiB, for the Updater or this app
+#   Board.eos                             bank table, settings, and checksums
+# This app adds the whole flash, the settings as a file, and a text file.
+BOARD_FILE, BOARD_BYTES = 'Board.eos', 2048
+
+
+def slot_of(i):
+    """The Updater numbers banks from 0 to 11, and recovery is 12."""
+    return i if i in MAIN else 12 if i == REC else i - 1
+
+
+def bank_file(t, i):
+    """The Updater finds a file by this name, so it must match."""
+    if i == REC:
+        return 'Recovery bank.bin'
+    name = ''.join(c if ' ' < c <= '~' and c not in '"*+,/:;<=>?\\|' else ' ' for c in t.name[i])
+    return 'Bank %02d%s.bin' % (number(i), ' ' + name.rstrip(' ') if t.name[i] else '')
+
+
+def pack_board(t, banks, settings):
+    b, pages = bytearray(BOARD_BYTES), t.pack()
+    more = MORE in t.groups
+    b[:10] = b'EOSK\x01\0\0\0' + bytes([settings is not None, 12 if more else 4])
+    for i, data in banks.items():
+        b[0x20+8*slot_of(i):0x28+8*slot_of(i)] = struct.pack('<II', len(data), zlib.crc32(data))
+    b[0x100:0x200] = pages[:256]
+    if more:
+        b[0x200:0x300] = pages[256:512]
+    if settings is not None:
+        b[0x300:0x400] = settings
+    b[-4:] = struct.pack('<I', zlib.crc32(bytes(b[:-4])))
+    return bytes(b)
+
+
+class Saved:
+    """What a backup has in it: banks by index, the table, and the loader settings."""
+    def __init__(self, path, table, banks, settings):
+        self.path, self.table, self.banks, self.settings = path, table, banks, settings
+
+    @property
+    def has_settings(self):
+        """Blank is fine: that board used the defaults."""
+        return self.settings == b'\xff' * 256 or settings_ok(self.settings)
+
+
+def saved_image(path, data):
+    t = load(Copy(data))[0]
+    if not t:
+        raise Stop('This backup has no list of banks. Add its BIOS files one by one.')
+    return Saved(path, t, {i: read_bank(Copy(data), t, i) for i in BANKS if t.size(i)}, data[SETTINGS_AT:SETTINGS_AT+256])
+
+
+def read_backup(path):
+    """Read a backup folder from this app or from the Updater, or one of the main files in it."""
+    if os.path.isdir(path):
+        names = [n for n in (FULL, BOARD_FILE) if os.path.isfile(os.path.join(path, n))]
+        if not names:
+            raise Stop('%s is not a complete backup. It has no %s and no %s.' % (path, FULL, BOARD_FILE))
+        path = os.path.join(path, names[0])
+    folder = os.path.dirname(os.path.abspath(path))
+    if os.path.getsize(path) != BOARD_BYTES:
+        return saved_image(folder, read_full(path))
+    with open(path, 'rb') as f:
+        b = f.read()
+    if b[:5] != b'EOSK\x01' or zlib.crc32(b[:-4]) != struct.unpack('<I', b[-4:])[0]:
+        raise Stop('%s is damaged, or is not from EOS Lite.' % os.path.basename(path))
+    t = Table.parse(b[0x100:0x300])
+    if not t and any(b[0x100:0x200]):
+        raise Stop('The bank list in this backup is damaged.')
+    t, banks = t or Table(), {}
+    for i in BANKS:
+        n, crc = struct.unpack('<II', b[0x20+8*slot_of(i):0x28+8*slot_of(i)])
+        if n:
+            name = bank_file(t, i)
+            try:
+                with open(os.path.join(folder, name), 'rb') as f:
+                    banks[i] = f.read(n + 1)
+            except FileNotFoundError:
+                raise Stop('This backup is not complete. %s is missing.' % name)
+            if n != t.size(i) or len(banks[i]) != n or zlib.crc32(banks[i]) != crc:
+                raise Stop('%s is damaged.' % name)
+    return Saved(folder, t, banks, b[0x300:0x400] if b[8] else None)
+
+
 def back_up(flash, say, root=None):
-    """Save the whole flash, and each BIOS as its own file. Return (folder, image)."""
+    """Save the whole flash, and what is on it as files. Return (folder, image)."""
     say('Reading the whole board. This can take a few minutes.')
     image = flash.read(0, FLASH_BYTES)
     if len(image) != FLASH_BYTES:
         raise Stop('The board returned an incomplete image.')
     folder = new_folder(root)
-    store_file(os.path.join(folder, FULL), image)
-    t, _ = load(Copy(image))
+
+    def store(name, data):
+        store_file(os.path.join(folder, name), data)
+    store(FULL, image)
+    t = describe(Copy(image))
+    settings = image[SETTINGS_AT:SETTINGS_AT+256]
     lines = ['EOS Lite backup, %s' % time.strftime('%Y-%m-%d %H:%M'), '',
-             '%s is the whole board. The other .bin files are your BIOS files.' % FULL, '']
+             '%s is the whole board. The Bank files are your BIOS files.' % FULL]
     if t:
-        t.loader = loader_sizes(image[IMAGE+LOADER_AT:][:16]) is not None
-        for i in BANKS:
-            if t.size(i):
-                name = re.sub(r'[^\w .()-]+', '_', t.name[i]).strip(' .')
-                store_file(os.path.join(folder, bank_label(t, i) + (' - ' + name if name else '') + '.bin'), read_bank(Copy(image), t, i))
-        lines += summary(t).splitlines()
+        lines += ['To restore this backup on the Xbox, copy the folder to E:\\%s, and name it' % os.path.basename(BACKUPS),
+                  'Backup 01, or another number that is free. Then use EOS Lite Updater.']
+    lines += ['', 'Firmware: ' + dotted(app_version(image[0x10000:0x190000]))]
+    if t:
+        saved = saved_image(folder, image)
+        for i, data in saved.banks.items():
+            store(bank_file(t, i), data)
+        if t.loader:
+            store('Loader.bin', b'\xff' * LOADER_AT + image[IMAGE+LOADER_AT:IMAGE+LOADER_AT+LOADER_BYTES])
+        if settings_ok(settings):
+            store('settings.bin', settings)
+        lines += ['', summary(t), ''] + settings_text(settings)
+        store(BOARD_FILE, pack_board(t, saved.banks, settings))    # last: a folder with it is complete
+        again = read_backup(os.path.join(folder, BOARD_FILE))
+        if again.banks != saved.banks or again.settings != settings:
+            raise Stop('The backup did not save correctly. Check the disk. Nothing was written to the board.')
     elif has_code(image[IMAGE+OLD_BIOS:][:SLOT]) and not loader_sizes(image[IMAGE+LOADER_AT:][:16]):
-        store_file(os.path.join(folder, 'Installed BIOS.bin'), image[IMAGE+OLD_BIOS:IMAGE+OLD_BIOS+SLOT])
+        store('Installed BIOS.bin', image[IMAGE+OLD_BIOS:IMAGE+OLD_BIOS+SLOT])
     with open(os.path.join(folder, 'Read me.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     say('Saved the backup in %s' % folder)
@@ -665,39 +946,139 @@ def firmware_for(image=None):
     return parts, ours if parts else None
 
 
-def update_loader(flash, path, say, root=None):
-    """Back up and erase the board, then install the firmware and loader. Banks end up empty."""
-    data = read_loader(path)
+def newest(installed):
+    """The firmware version that a clean install would write."""
+    return max(firmware_for()[1] or (0, 0, 0), installed or (0, 0, 0))
+
+
+def replace_loader(flash, new, say, root=None):
+    """Back up, then write only the loader. Banks, settings, and the power-on choice stay."""
+    flash.check()
+    folder, image = back_up(flash, say, root)
+    need_firmware(app_version(image[0x10000:0x190000]))
+    say('Writing the loader. The banks and settings stay in place.')
+    try:
+        flash.write(IMAGE + LOADER_AT, new.data)
+        say('Checking the loader.')
+        if flash.read(IMAGE + LOADER_AT, LOADER_BYTES) != new.data:
+            raise Stop('The board does not hold what was written.')
+    except Stop as e:
+        raise Stop('The update did not finish, so the loader may not start. Your banks and settings did not change. '
+                   'Connect the board and update again. The backup is in:\n%s\n\n%s' % (folder, e))
+    return folder
+
+
+def fits(saved, groups, chosen=None):
+    """Split the banks of a backup into those that this board has room for, and the others."""
+    have = [i for i in BANKS if i in saved.banks and (chosen is None or i in chosen)]
+    return [i for i in have if i == REC or any(i in g for g in groups)], [i for i in have if i in MORE and MORE not in groups]
+
+
+def covered(t, i, n):
+    """The banks that a BIOS of n bytes at i replaces."""
+    end = i + 1 if i == REC else i + n // SLOT
+    return [k for k in BANKS if t.size(k) and (k == i if REC in (i, k) else k < end and k + t.size(k) // SLOT > i)]
+
+
+def restore_banks(flash, t, saved, chosen, say, settings=True, start=True):
+    """Write banks from a backup as if the user had added them. The table is new. Only
+    names, colors, and choices come from the backup. Return a list of lines."""
+    commit, done, todo = save(flash), [], [i for i in BANKS if i in chosen]
+    boot, auto = t.boot, t.extra[0]
+    try:
+        for i in todo:
+            data, name = saved.banks[i], saved.table.name[i] or bank_label(saved.table, i)
+            if len(data) not in SIZES or not has_code(data):
+                done.append('%s: skipped, because it is not a BIOS' % name)
+                continue
+            old = covered(t, i, len(data))
+            for k in old:                # don't leave a half-written bank listed
+                t.clear(k)
+            if old:
+                commit(t)
+            say('Writing %s to %s.' % (name, LABEL[i]))
+            flash.write(address(i), data)
+            t.put(i, SIZES[len(data)])
+            t.name[i], t.color[i] = saved.table.name[i], saved.table.color[i]
+            commit(t)
+            done.append('%s: restored to %s' % (name, LABEL[i]))
+        if settings:
+            if saved.has_settings:
+                say('Writing the loader settings.')
+                flash.write(SETTINGS_AT, saved.settings.ljust(4096, b'\xff'))
+                t.settings = saved.settings
+                done.append('Loader settings: restored')
+            else:
+                done.append('Loader settings: skipped, because %s' % ('they are damaged' if saved.settings else 'the backup has none'))
+        # What starts comes last, so that the loader starts if something stops before this.
+        there = [IDS[i] for i in BANKS if t.size(i)] + [LOADER_ID] * t.loader
+        if start:
+            t.brightness = saved.table.brightness
+            boot, auto = saved.table.boot, saved.table.extra[0]
+        t.boot = next((b for b in (boot, t.boot, LOADER_ID, *there) if b in there), LOADER_ID)
+        t.set_auto(auto if auto in there else 0)
+        commit(t)
+    except Stop as e:
+        raise Stop('The restore did not finish. The backup is safe in:\n%s\n\nDone so far:\n%s\n\nConnect the board, then use '
+                   'Restore banks with that folder to write the rest.\n\n%s' % (saved.path, '\n'.join(done) or 'Nothing', e))
+    return done
+
+
+def clean_install(flash, new, say, root=None, saved=None, chosen=None, settings=True, start=True, empty=False):
+    """Back up, erase everything, install, and put back what was chosen. saved is another
+    backup, or None for the one that this makes. Return (table, folder, lines)."""
     flash.check()
     folder, image = back_up(flash, say, root)
     parts, version = firmware_for(image)
     need_firmware(version)
-    old, t = load(Copy(image))[0], Table()
-    if old:
-        t.brightness = old.brightness
+    parts, t = dict(parts), Table()
+    if not empty and not saved:
+        saved = saved_image(folder, image) if load(Copy(image))[0] else None
     t.boot, t.loader, t.version, t.sequence = LOADER_ID, True, version, 1
-    parts = dict(parts)
-    parts[TABLES[0]] = t.pack().ljust(4096, b'\xff')
-    parts[IMAGE + LOADER_AT] = data
+    t.loader_info = new._replace(data=None)
     if RESCUE in parse_partitions(parts[0x8000]):
         t.rescue_space = True
-        rescue = bundled_loader('Recovery')
-        if rescue:
-            parts[RESCUE_AT] = read_loader(rescue)
-        elif has_rescue(Copy(image)):
+        ours = bundled_loader('Recovery')
+        if has_rescue(Copy(image)):
             parts[RESCUE_AT] = image[RESCUE_AT:RESCUE_AT+LOADER_BYTES]
+            t.rescue_info = on_board(Copy(image), RESCUE_AT, 'recovery')
+        elif ours:
+            p = read_packed(ours, 'recovery')
+            parts[RESCUE_AT], t.rescue_info = p.data, p._replace(data=None)
         t.rescue = RESCUE_AT in parts
+    parts[TABLES[0]] = t.pack().ljust(4096, b'\xff')
+    parts[IMAGE + LOADER_AT] = new.data
     say('Erasing the board, then writing EOS Lite %s and the loader. Keep USB connected.' % dotted(version))
     try:
         flash.write_all(parts, erase=True)
     except Stop as e:
-        raise Stop('The update did not finish, so the board can be empty. Your backup is safe in:\n%s\n\n'
-                   'To go back, use Restore a backup with %s from that folder.\n\n%s' % (folder, FULL, e))
-    return t, folder
+        raise Stop('The installation did not finish, so the board can be empty. Your backup is safe in:\n%s\n\n'
+                   'To go back, use Restore a complete backup with %s from that folder.\n\n%s' % (folder, FULL, e))
+    lines = []
+    if saved:
+        good, left = fits(saved, t.groups, chosen)
+        lines = restore_banks(flash, t, saved, good, say, settings, start)
+        lines += ['%s: skipped, because this firmware has no banks 5 to 12' % (saved.table.name[i] or LABEL[i]) for i in left]
+    return t, folder, lines
+
+
+def remove_loader(flash, t, boot, say, root=None):
+    """Leave a board that starts a BIOS by itself. Return the backup folder."""
+    if boot not in [IDS[i] for i in BANKS if t.size(i)]:
+        raise Stop('Without the loader, the board needs a BIOS that it can start. Add one first, and choose it.')
+    folder, _ = back_up(flash, say, root)
+    t.boot = boot                        # first, so that the board always has something to start
+    save(flash)(t)
+    say('Erasing the loader. The banks and settings stay in place.')
+    flash.write(IMAGE + LOADER_AT, b'\xff' * LOADER_BYTES)
+    t.loader, t.loader_info = False, None
+    return folder
 
 
 def read_full(path):
     """Check a full backup. Return its data."""
+    if os.path.isdir(path):
+        path = os.path.join(path, FULL)
     with open(path, 'rb') as f:
         b = f.read(FLASH_BYTES + 1)
     if len(b) != FLASH_BYTES or b[0] != 0xE9 or not known_layout(b[0x8000:0x8C00]):
@@ -714,28 +1095,55 @@ def restore(flash, data, say):
 
 def describe(flash):
     """Load the table, and add what is not stored in it."""
-    t = load(flash)[0]
+    meta = Part(flash, TABLES[0], SETTINGS_AT + 256 - TABLES[0])
+    t = load(meta)[0]
     if t:
-        t.loader, t.version = has_loader(flash), app_version(flash.read(0x10000, 0x40000))
-        t.rescue_space, t.rescue = has_rescue_space(flash), has_rescue(flash)
+        first = Part(flash, 0x8000, 0x48000)            # partitions, and the start of the firmware
+        t.version = app_version(first.read(0x10000, 0x40000))
+        t.settings = meta.read(SETTINGS_AT, 256)
+        t.loader_info = on_board(flash, IMAGE + LOADER_AT, 'loader')
+        t.rescue_space = RESCUE in parse_partitions(first.read(0x8000, 0xC00))
+        t.rescue_info = on_board(flash, RESCUE_AT, 'recovery') if t.rescue_space else None
+        t.loader, t.rescue = bool(t.loader_info), bool(t.rescue_info)
     return t
 
 
 def install_loader(flash, t, path, say):
-    data = read_loader(path)
+    new = read_packed(path)
     need_firmware(app_version(flash.read(0x10000, 0x40000)))
     say('Writing the loader. The banks stay in place.')
-    flash.write(IMAGE + LOADER_AT, data)
-    t.boot, t.loader = LOADER_ID, True
+    flash.write(IMAGE + LOADER_AT, new.data)
+    t.boot, t.loader, t.loader_info = LOADER_ID, True, new._replace(data=None)
     save(flash)(t)
 
 
-def first_use(flash, say, path=None):
+def lost_banks(flash):
+    """For a board without a table: the banks that hold something anyway."""
+    groups = [(IMAGE, MAIN)] + ([(MORE_AT, MORE)] if has_rescue_space(flash) else [])
+    found = []
+    for at, group in groups:
+        b = flash.read(at, len(group) * SLOT)
+        found += [i for n, i in enumerate(group) if has_code(b[n*SLOT:])]
+    return found
+
+
+def lost_words(lost):
+    return ('This board has no list of banks, but there is data in %s. If you used these banks before, the list was damaged.'
+            % ', '.join(LABEL[i] for i in lost))
+
+
+def first_use(flash, say, path=None, new_list=False):
     """Create the table. Keep the installed BIOS as bank 1."""
     image = flash.read(IMAGE, IMAGE_BYTES)
     t = Table()
     old = image[OLD_BIOS:OLD_BIOS+SLOT]
-    if any(x != 255 for x in image):
+    lost = lost_banks(flash)
+    if lost and not new_list:
+        raise Stop(lost_words(lost) + ' To get your banks back, use restore-banks with a backup. To start with empty banks '
+                   'instead, add --new-list. Nothing was written.')
+    if lost:
+        back_up(flash, say, os.path.dirname(path) if path else None)
+    elif any(x != 255 for x in image):
         path = os.path.abspath(path or backup_name())
         with open(path, 'wb') as f:
             f.write(image)
@@ -750,6 +1158,25 @@ def first_use(flash, say, path=None):
         say('Copied the installed BIOS to bank 1.')
     save(flash)(t)
     return t
+
+
+def new_table(flash):
+    """An empty table for a restore on a board without one."""
+    t = Table()
+    first = Part(flash, 0x8000, 0x48000)
+    t.version, t.rescue_space = app_version(first.read(0x10000, 0x40000)), RESCUE in parse_partitions(first.read(0x8000, 0xC00))
+    t.loader_info = on_board(flash, IMAGE + LOADER_AT, 'loader')
+    t.loader = bool(t.loader_info)
+    t.boot = LOADER_ID if t.loader else IDS[0]
+    return t
+
+
+def write_firmware(flash, parts, say, table, root=None):
+    """Install the firmware. If it can't use every bank, back up first."""
+    version = app_version(parts[0x10000])
+    if table and version < (0, 14, 0) and any(table.size(i) for i in MORE):
+        back_up(flash, say, root)
+    flash.write_all(parts)
 
 
 def place(t, code):
@@ -975,13 +1402,29 @@ def main(argv=None, say=print):
     q.add_argument('--keep-size', action='store_true', help="don't remove repeated data")
     c.add_parser('erase', help='free a bank').add_argument('bank', type=bank_arg)
     c.add_parser('boot', help='choose the power-on bank').add_argument('id', metavar='bank', type=boot_arg, help='1 to 12, recovery, or loader')
-    q = c.add_parser('loader', help='install the loader, or back up, erase, and update')
+    incompatible = dict(action='store_true', help='go ahead when versions do not match. --yes does not cover this')
+    new_list = dict(action='store_true', help='start an empty list of banks if the old one is lost')
+    q.add_argument('--new-list', **new_list)
+    q = c.add_parser('loader', help='install or update the loader')
     q.add_argument(
         'file', nargs='?', help='output of eos_pack.py or eos_pack_v2.py. Default: the one that comes with this tool')
+    q.add_argument('--clean', action='store_true', help='erase the board, install everything, and put banks and settings back')
+    q.add_argument('--restore-from', metavar='BACKUP', help='with --clean: use this backup instead of the one that is made now')
+    q.add_argument('--bank', type=bank_arg, action='append', help='with --clean: put back only this bank. You can repeat it')
+    q.add_argument('--no-settings', action='store_true', help="with --clean: don't put loader settings back")
+    q.add_argument('--no-restore', action='store_true', help='with --clean: leave all banks empty')
     q.add_argument('--yes', action='store_true', help="don't ask before erasing the board")
+    q.add_argument('--allow-incompatible', **incompatible)
+    q.add_argument('--new-list', **new_list)
     q.add_argument('--backup-to', metavar='FOLDER', help='default: EOS Lite Backups in your home folder')
-    c.add_parser('recovery-mode', help='install the image for recovery mode').add_argument(
+    q = c.add_parser('remove-loader', help='remove the loader, so that the Xbox starts a BIOS by itself')
+    q.add_argument('--start', type=bank_arg, required=True, metavar='BANK', help='what starts when the Xbox turns on')
+    q.add_argument('--yes', action='store_true', help="don't ask first")
+    q.add_argument('--backup-to', metavar='FOLDER', help='default: EOS Lite Backups in your home folder')
+    q = c.add_parser('recovery-mode', help='install the image for recovery mode')
+    q.add_argument(
         'file', nargs='?', default=bundled_loader('Recovery'), help='packed 2 MiB image. Default: the one that comes with this tool')
+    q.add_argument('--allow-incompatible', **incompatible)
     q = c.add_parser('color', help='set a bank LED color')
     q.add_argument('bank', type=bank_arg)
     q.add_argument('color', type=color_arg)
@@ -996,11 +1439,19 @@ def main(argv=None, say=print):
     q.add_argument(
         'folder', nargs='?', help='folder with the three firmware files. Default: prebuilt')
     q.add_argument('--loader', action='store_true', help='install the loader that comes with this tool too')
+    q.add_argument('--allow-incompatible', **incompatible)
     c.add_parser('backup', help='save the whole board, and each BIOS as a file').add_argument(
         'folder', nargs='?', help='default: EOS Lite Backups in your home folder')
     q = c.add_parser('restore', help='erase the board and write a full backup')
-    q.add_argument('file', help='%s from a backup folder' % FULL)
+    q.add_argument('file', help='a backup folder, or %s from it' % FULL)
     q.add_argument('--yes', action='store_true', help="don't ask before erasing the board")
+    q = c.add_parser('restore-banks', help='put back banks or settings from a backup of this tool or EOS Lite Updater')
+    q.add_argument('file', help='a backup folder')
+    q.add_argument('--bank', type=bank_arg, action='append', help='only this bank. You can repeat it. Default: all')
+    q.add_argument('--no-banks', action='store_true', help='only the settings')
+    q.add_argument('--no-settings', action='store_true', help='only the banks')
+    q.add_argument('--start', action='store_true', help='also what starts at power-on, and the LED brightness')
+    q.add_argument('--yes', action='store_true', help="don't ask before replacing banks")
     p.add_argument('--version', action='version', version='EOS Lite Manager ' + MANAGER)
     a = p.parse_args(argv)
     try:
@@ -1023,11 +1474,14 @@ def main(argv=None, say=print):
             if not folder:
                 raise Stop('Firmware files not found. Give the folder that contains them.')
             parts, version = read_firmware(folder)
+            now = describe(flash) if known_layout(flash.read(0x8000, 0xC00)) else None
+            accept(findings(Change(now, firmware=app_version(parts[0x10000]), loader=read_packed(a.file) if a.loader else None)),
+                   a.allow_incompatible, say)
             say('Installing EOS Lite %s. The banks stay in place.' % version)
             if a.loader:
                 say(summary(install_both(flash, parts, a.file, say)))
             else:
-                flash.write_all(parts)
+                write_firmware(flash, parts, say, now)
             say('Done.')
             return 0
         if a.cmd == 'restore':
@@ -1040,8 +1494,9 @@ def main(argv=None, say=print):
         if a.cmd == 'recovery-mode':
             if not a.file:
                 raise Stop('Name the packed image. This tool has none of its own.')
+            accept(findings(Change(describe(flash), rescue=read_packed(a.file, 'recovery'))), a.allow_incompatible, say)
             install_rescue(flash, a.file, say)
-            say('Installed. With the console on, hold BOOT for 5 seconds, then turn the console off and on to start it.')
+            say('Installed. ' + HOW_TO_START_RECOVERY)
             return 0
         if a.cmd == 'backup':
             back_up(flash, say, a.folder)
@@ -1049,24 +1504,61 @@ def main(argv=None, say=print):
         if a.cmd == 'flash':
             read_bios(a.file, a.keep_size)      # find problems before any write
         elif a.cmd == 'loader':
-            read_loader(a.file)
-            if has_loader(flash):
-                banks = bank_list(load(flash)[0])
-                confirm(a.yes, 'Updating the loader backs up the board, then erases all of it, including loader settings.\n'
-                        + ('You need to flash these BIOS files again afterward:\n  ' + '\n  '.join(banks) if banks else 'No bank holds a BIOS.'))
-                t, folder = update_loader(flash, a.file, say, a.backup_to)
-                say('Updated the loader. All banks are empty. Flash your BIOS files again from:\n%s\n' % folder)
-                say(summary(t))
-                return 0
-        t, _ = load(flash)
+            new = read_packed(a.file)
+            if not a.clean and (a.restore_from or a.bank or a.no_settings or a.no_restore):
+                raise Stop('--restore-from, --bank, --no-settings, and --no-restore need --clean. Nothing was written.')
+        t = describe(flash)
+        if a.cmd == 'restore-banks':
+            saved, t = read_backup(a.file), t or new_table(flash)
+            good, left = fits(saved, t.groups, () if a.no_banks else a.bank)
+            for i in left:
+                say('Skipping %s. This board has no banks 5 to 12.' % LABEL[i])
+            missing_banks = [LABEL[i] for i in a.bank or () if i not in saved.banks]
+            if missing_banks:
+                raise Stop('This backup has nothing in %s. Nothing was written.' % ', '.join(missing_banks))
+            if not good and a.no_settings:
+                raise Stop('There is nothing to restore.')
+            old = {k for i in good for k in covered(t, i, len(saved.banks[i]))}
+            confirm(a.yes or not old, 'This replaces:\n  ' + '\n  '.join('%s, %s' % (LABEL[k], t.name[k]) for k in BANKS if k in old)
+                    if old else 'This writes to empty banks only.')
+            say('\n'.join(restore_banks(flash, t, saved, good, say, not a.no_settings, a.start)))
+            say(summary(t))
+            return 0
+        if a.cmd == 'loader' and a.clean:
+            saved = read_backup(a.restore_from) if a.restore_from else None
+            table = saved.table if saved else t
+            banks = [] if a.no_restore or not table else [i for i in BANKS if table.size(i) and (not a.bank or i in a.bank)]
+            version = newest(app_version(flash.read(0x10000, 0x40000)))
+            need_firmware(version)
+            accept(findings(Change(t, firmware=version, loader=new, banks=banks)), a.allow_incompatible, say)
+            confirm(a.yes, 'This backs up the board, erases all of it, and installs EOS Lite %s and the loader.\n' % dotted(version)
+                    + ('Then it puts back: ' + ', '.join(LABEL[i] for i in banks) if banks else 'All banks will be empty.'))
+            t, folder, lines = clean_install(flash, new, say, a.backup_to, saved, banks, not a.no_settings, True, a.no_restore)
+            say('\n'.join(lines + ['', 'The backup is in %s' % folder, summary(t)]))
+            return 0
         if t is None:
             if a.cmd == 'list':
-                say(NO_TABLE)
+                lost = lost_banks(flash)
+                say(lost_words(lost) if lost else NO_TABLE)
                 return 0
-            t = first_use(flash, say)
-        t.loader, t.version, t.rescue_space = has_loader(flash), app_version(flash.read(0x10000, 0x40000)), has_rescue_space(flash)
+            first_use(flash, say, new_list=getattr(a, 'new_list', False))
+            t = describe(flash)
         if a.cmd == 'loader':
+            accept(findings(Change(t, loader=new)), a.allow_incompatible, say)
+        if a.cmd == 'loader' and t.loader:
+            folder = replace_loader(flash, new, say, a.backup_to)
+            say('Updated the loader. Your banks and settings did not change. The backup is in %s' % folder)
+            t.loader_info = new._replace(data=None)
+        elif a.cmd == 'loader':
             install_loader(flash, t, a.file, say)
+        elif a.cmd == 'remove-loader':
+            if not t.loader:
+                raise Stop('The loader is not installed.')
+            if not t.size(a.start):
+                raise Stop('%s is empty. Choose a bank with a BIOS. Nothing was written.' % LABEL[a.start].capitalize())
+            confirm(a.yes, NO_LOADER + ('' if t.rescue else '\nRecovery mode is not installed. Install it first if you want a way to repair the '
+                                        'board without a PC.'))
+            say('Removed the loader. The backup is in %s' % remove_loader(flash, t, IDS[a.start], say, a.backup_to))
         elif a.cmd == 'boot':
             if not (t.loader if a.id == LOADER_ID else t.size(IDS.index(a.id))):
                 raise Stop('That bank is empty.' if a.id != LOADER_ID else 'The loader is not installed.')
@@ -1098,6 +1590,11 @@ def main(argv=None, say=print):
         return 1
 
 
+NO_LOADER = ('Without the loader, the Xbox goes straight to the BIOS that you choose. There is no menu to change it, so you need '
+             'this app and USB. If the BIOS does not start, recovery mode does not start by itself. The space of the loader '
+             'does not become a bank.')
+HOW_TO_START_RECOVERY = ('It starts when the loader fails again and again. To start it yourself, connect the Recovery pads on the board '
+                         '(GPIO 22 to ground) before you turn the console on. Open them again afterward.')
 NO_TABLE = ('No bank table yet. The board starts its current BIOS.\n'
             'The first change creates the table and keeps that BIOS as bank 1.')
 
@@ -1177,9 +1674,14 @@ QScrollArea, #list { background: transparent; border: 0; }
 QScrollBar:vertical { background: transparent; width: 16px; padding-left: 6px; }
 QScrollBar::handle:vertical { background: #3A4050; border-radius: 5px; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QCheckBox { spacing: 9px; }
+QCheckBox, QRadioButton { spacing: 9px; }
+QRadioButton { font-weight: 600; }
+QRadioButton::indicator { width: 15px; height: 15px; border: 1px solid #59617A; border-radius: 8px; background: #101217; }
+QRadioButton::indicator:checked { width: 9px; height: 9px; background: #FF8A5B; border: 4px solid #101217; }
+QRadioButton:focus { color: #FFB38A; }
+QCheckBox:disabled { color: #626878; }
 QCheckBox::indicator { width: 17px; height: 17px; border: 1px solid #59617A; border-radius: 5px; background: #101217; }
-QCheckBox::indicator:checked { background: #FF8A5B; border: 4px solid #101217; }
+QCheckBox::indicator:checked { width: 11px; height: 11px; background: #FF8A5B; border: 4px solid #101217; }
 QCheckBox:focus { color: #FFB38A; }
 QToolTip { background: #22252E; border: 1px solid #353A47; padding: 5px; }
 '''
@@ -1357,8 +1859,8 @@ if QtWidgets:
             form.setVerticalSpacing(12)
             form.setFieldGrowthPolicy(QtWidgets.QFormLayout.ExpandingFieldsGrow)
             form.setLabelAlignment(Qt.AlignLeft)
-            # Files from a backup are called "Bank 1 - Name.bin".
-            stem = re.sub(r'^(Banks? [\dto and]+|Recovery( bank)?) - ', '', os.path.splitext(os.path.basename(path))[0])
+            # Files from a backup are called "Bank 01 Name.bin", or "Bank 1 - Name.bin" before 1.5.
+            stem = re.sub(r'^(Banks? [\dto and]+ - |Recovery bank - |Bank \d\d (?=.))', '', os.path.splitext(os.path.basename(path))[0])
             self.name = QtWidgets.QLineEdit(stem[:16])
             self.name.setMaxLength(16)
             form.addRow('Name', self.name)
@@ -1415,45 +1917,254 @@ if QtWidgets:
             self.note.setText(room + hidden + slow)
             self.note.setVisible(bool(room + hidden + slow))
 
-    class EraseDialog(Dialog):
-        """Say what a loader update erases, and what the user has to do afterward."""
-        def __init__(self, parent, t, path, version):
-            super().__init__(parent, 'Update the loader and erase the board?', os.path.normpath(path))
-            self.setMinimumWidth(540)
-            self.root = BACKUPS
-            for n, words in enumerate(('Back up the whole board, and save each BIOS as its own file.',
-                                       'Erase the board.',
-                                       'Install EOS Lite %s and the new loader.' % dotted(version)), 1):
-                self.box.addLayout(step(n, words))
-            banks = bank_list(t)
-            card = QtWidgets.QFrame(objectName='notice')
-            col = QtWidgets.QVBoxLayout(card)
-            col.setContentsMargins(16, 12, 16, 12)
-            col.addWidget(text('You need to flash these BIOS files again afterward' if banks else 'Your banks are already empty', 'name', True))
-            for b in banks:
-                col.addWidget(text('•  ' + b, None, True))
-            col.addWidget(text('Names, LED colors, and loader settings, such as theme, fan, and drive setup, go back to their defaults.', 'dim', True))
+    class Wrapped(QtWidgets.QLabel):
+        """Text that keeps the height that it needs. A layout in a frame does not ask for it."""
+        def __init__(self):
+            super().__init__()
+            self.setTextFormat(Qt.PlainText)
+            self.setWordWrap(True)
+
+        def fit(self):
+            n = self.heightForWidth(self.width())
+            if n != self.minimumHeight():
+                self.setMinimumHeight(n)
+                self.parentWidget().setMinimumHeight(n + 26)        # the frame and its margins
+                QtCore.QTimer.singleShot(0, self.window().adjustSize)
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            self.fit()
+
+    def note_card():
+        """A framed card for findings. Return it and its text."""
+        card = QtWidgets.QFrame(objectName='notice')
+        col = QtWidgets.QVBoxLayout(card)
+        col.setContentsMargins(16, 12, 16, 12)
+        words = Wrapped()
+        col.addWidget(words)
+        return card, words
+
+    def show_findings(card, words, found):
+        words.setText('\n\n'.join(('Warning: ' if level == WARN else 'Note: ') + w for level, w in found))
+        words.fit()
+        card.setVisible(bool(found))
+
+    class CompatibilityDialog(Dialog):
+        """Everything that can go wrong with this combination, before anything is written."""
+        FIRMWARE = 2
+
+        def __init__(self, parent, found, firmware):
+            super().__init__(parent, 'These versions do not match', 'You can go ahead, but read this first.')
+            self.setMinimumWidth(560)
+            card, words = note_card()
+            show_findings(card, words, found)
             self.box.addWidget(card)
+            self.finish('Continue anyway', 'danger')
+            if firmware:
+                self.choice('Update firmware first…', self.FIRMWARE)
+            cancel = next(b for b in self.findChildren(QtWidgets.QPushButton) if b.text() == 'Cancel')
+            self.ok.setDefault(False)
+            self.ok.setAutoDefault(False)
+            cancel.setDefault(True)
+            cancel.setFocus()
+
+    class Choices(QtWidgets.QWidget):
+        """Check boxes for what a backup, or this board, has."""
+        changed = QtCore.Signal()
+
+        def __init__(self):
+            super().__init__()
+            self.col = QtWidgets.QVBoxLayout(self)
+            self.col.setContentsMargins(0, 0, 0, 0)
+            self.col.setSpacing(7)
+            self.boxes = {}
+
+        def show_banks(self, source, groups, settings, start, now=None, start_on=True):
+            """source: the table with the banks. now: the board's table, to say what is replaced."""
+            while self.col.count():
+                w = self.col.takeAt(0).widget()
+                w.hide()
+                w.deleteLater()
+            self.boxes = {}
+            for i in BANKS:
+                if not source.size(i):
+                    continue
+                words, room = '%s (%s, %s)' % (source.name[i] or 'No name', bank_label(source, i).lower(), size_text(source.size(i))), True
+                if i in MORE and MORE not in groups:
+                    words, room = words + '. Needs firmware 0.14.0 or later', False
+                elif now:
+                    old = covered(now, i, source.size(i))
+                    if old:
+                        words += '. Replaces ' + ' and '.join(now.name[k] or LABEL[k] for k in old)
+                self.add(i, words, room, room)
+            self.add('settings', 'Loader settings, such as theme, fan, and drive setup' if settings else 'Loader settings: none in this backup', settings, settings)
+            if start:
+                self.add('start', 'What starts at power-on, and the LED brightness', True, start_on)
+            self.changed.emit()
+
+        def add(self, key, words, usable, on):
+            box = QtWidgets.QCheckBox(words)
+            box.setEnabled(usable)
+            box.setChecked(on)
+            box.toggled.connect(lambda *_: self.changed.emit())
+            self.col.addWidget(box)
+            self.boxes[key] = box
+
+        def on(self, key):
+            return key in self.boxes and self.boxes[key].isChecked()
+
+        def banks(self):
+            return [i for i in BANKS if self.on(i)]
+
+    class UpdateDialog(Dialog):
+        """Update the loader in place, or install everything again and put the banks back."""
+        def __init__(self, parent, t, new, version):
+            super().__init__(parent, 'Update the loader?', '%s\n%s' % (
+                title(new) if new.version else 'No version tag', new.name))
+            self.setMinimumWidth(600)
+            self.table, self.new, self.version, self.saved, self.root = t, new, version, None, BACKUPS
+            self.simple = QtWidgets.QRadioButton('Update (recommended)')
+            self.simple.setChecked(True)
+            self.clean = QtWidgets.QRadioButton('Clean install')
+            for r, words in ((self.simple, 'Replaces only the loader. Your banks, names, colors, and settings stay in place.'),
+                             (self.clean, 'Erases the board, installs EOS Lite %s and the loader, then puts back what you choose.' % dotted(version))):
+                self.box.addWidget(r)
+                line = text(words, 'dim', True)
+                line.setContentsMargins(27, 0, 0, 4)
+                self.box.addWidget(line)
+            self.panel = QtWidgets.QFrame(objectName='card')
+            col = QtWidgets.QVBoxLayout(self.panel)
+            col.setContentsMargins(16, 14, 16, 14)
+            col.setSpacing(10)
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(text('Put back'))
+            self.source = Combo()
+            for words, code in (('What is on the board now', 'now'), ('Another backup…', 'other'), ('Nothing. Start with empty banks', 'none')):
+                self.source.addItem(words, code)
+            self.source.activated.connect(self.source_chosen)
+            row.addWidget(self.source, 1)
+            col.addLayout(row)
+            area = QtWidgets.QScrollArea()
+            area.setWidgetResizable(True)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            self.choices = Choices()
+            self.choices.setObjectName('list')
+            area.setWidget(self.choices)
+            area.viewport().setAutoFillBackground(False)
+            area.setMinimumHeight(215)
+            self.area = area
+            col.addWidget(area)
+            self.box.addWidget(self.panel)
             row = QtWidgets.QHBoxLayout()
             self.where = text('', 'dim', True)
             row.addWidget(self.where, 1)
             row.addWidget(button('Change…', self.change))
             self.box.addLayout(row)
-            self.agree = QtWidgets.QCheckBox('I understand that all banks will be empty')
-            self.box.addWidget(self.agree)
-            self.finish('Back up, erase, and update', 'danger')
-            self.ok.setEnabled(False)
-            self.agree.toggled.connect(self.ok.setEnabled)
-            self.show_root()
+            self.card, self.words = note_card()
+            self.box.addWidget(self.card)
+            self.finish('Back up and update')
+            self.simple.toggled.connect(self.refresh)
+            self.choices.changed.connect(self.refresh)
+            self.fill()
+            self.where.setText('A backup of the whole board goes to: ' + self.root)
 
-        def show_root(self):
-            self.where.setText('Backup folder: ' + self.root)
+        def groups(self):
+            return (MAIN, MORE) if self.version >= (0, 14, 0) else (MAIN,)
+
+        def fill(self):
+            t = self.saved.table if self.saved else self.table
+            has = self.saved.has_settings if self.saved else t.settings == b'\xff' * 256 or settings_ok(t.settings)
+            self.choices.show_banks(t, self.groups(), has, True)
+
+        def found(self):
+            if not self.clean.isChecked():
+                return findings(Change(self.table, loader=self.new))
+            banks = [] if self.source.currentData() == 'none' else self.choices.banks()
+            return findings(Change(self.table, firmware=self.version, loader=self.new, banks=banks))
+
+        def refresh(self, *_):
+            clean = self.clean.isChecked()
+            self.panel.setVisible(clean)
+            self.area.setVisible(self.source.currentData() != 'none')
+            show_findings(self.card, self.words, self.found())
+            self.ok.setText('Back up, erase, and install' if clean else 'Back up and update')
+            self.ok.setObjectName('danger' if clean else 'main')
+            self.ok.style().unpolish(self.ok)
+            self.ok.style().polish(self.ok)
+            QtCore.QTimer.singleShot(0, self.adjustSize)
+
+        def source_chosen(self, *_):
+            if self.source.currentData() == 'other':
+                saved = choose_backup(self)
+                if saved:
+                    self.saved = saved
+                    self.source.setItemText(1, 'Another backup: ' + os.path.basename(saved.path))
+                elif not self.saved:
+                    self.source.setCurrentIndex(0)
+            elif self.source.currentData() == 'now':
+                self.saved = None
+                self.source.setItemText(1, 'Another backup…')
+            self.fill()
 
         def change(self):
             root = QtWidgets.QFileDialog.getExistingDirectory(self, 'Choose a backup folder', os.path.dirname(self.root))
             if root:
                 self.root = root
-                self.show_root()
+                self.where.setText('A backup of the whole board goes to: ' + root)
+
+    class RestoreBanksDialog(Dialog):
+        def __init__(self, parent, t, saved):
+            super().__init__(parent, 'Restore banks from a backup', saved.path)
+            self.setMinimumWidth(560)
+            area = QtWidgets.QScrollArea()
+            area.setWidgetResizable(True)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            self.choices = Choices()
+            self.choices.setObjectName('list')
+            area.setWidget(self.choices)
+            area.viewport().setAutoFillBackground(False)
+            area.setMinimumHeight(200)
+            self.box.addWidget(area)
+            self.box.addWidget(text('Banks that you do not choose stay as they are.', 'dim', True))
+            self.finish('Restore')
+            self.choices.changed.connect(self.check)
+            self.choices.show_banks(saved.table, t.groups, saved.has_settings, True, t, False)
+
+        def check(self):
+            self.ok.setEnabled(any(b.isChecked() for b in self.choices.boxes.values()))
+
+    class RemoveDialog(Dialog):
+        def __init__(self, parent, t):
+            super().__init__(parent, 'Remove the loader?', NO_LOADER)
+            self.setMinimumWidth(540)
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(text('When the Xbox turns on, start'))
+            self.start = Combo()
+            self.start.addItem('Choose a BIOS', None)
+            for i in BANKS:
+                if t.size(i):
+                    self.start.addItem('%s (%s)' % (t.name[i] or 'No name', bank_label(t, i).lower()), IDS[i])
+            row.addWidget(self.start, 1)
+            self.box.addLayout(row)
+            self.box.addWidget(text('Start this BIOS from the loader once before you remove it, so that you know it works.', 'warn', True))
+            if not t.rescue:
+                self.box.addWidget(text('Recovery mode is not installed. With it, you can repair the board on the Xbox. Install it first, on the '
+                                        'Board page.', 'warn', True))
+            self.box.addWidget(text('A backup of the whole board goes to: ' + BACKUPS, 'dim', True))
+            self.finish('Back up and remove', 'danger')
+            self.ok.setEnabled(False)
+            self.start.currentIndexChanged.connect(lambda *_: self.ok.setEnabled(bool(self.start.currentData())))
+
+    def choose_backup(parent):
+        """Ask for a backup folder of this app or the Updater."""
+        path = QtWidgets.QFileDialog.getOpenFileName(
+            parent, 'Choose %s or %s from a backup folder' % (BOARD_FILE, FULL), BACKUPS if os.path.isdir(BACKUPS) else '',
+            'Backups (%s *.bin);;All files (*)' % BOARD_FILE)[0]
+        if path:
+            try:
+                return read_backup(path)
+            except (Stop, OSError) as e:
+                Dialog(parent, 'This backup does not work', str(e)).finish('Close', None, cancel=None).exec()
 
     def step(n, words):
         row = QtWidgets.QHBoxLayout()
@@ -1469,7 +2180,7 @@ if QtWidgets:
         def __init__(self, port=None, image=None):
             super().__init__()
             self.image, self.table, self.busy, self.job = image, None, False, None
-            self.wanted, self.found, self.backup_folder, self.notice_words = port, None, None, None
+            self.wanted, self.found, self.backup_folder = port, None, None
             self.setWindowTitle('EOS Lite Manager')
             self.resize(900, 780)
             self.setMinimumSize(760, 600)
@@ -1570,20 +2281,6 @@ if QtWidgets:
 
         def banks_page(self):
             area, col = scrolling()
-            self.notice = QtWidgets.QFrame(objectName='notice')
-            row = QtWidgets.QHBoxLayout(self.notice)
-            row.setContentsMargins(16, 12, 12, 12)
-            row.setSpacing(10)
-            words = QtWidgets.QVBoxLayout()
-            words.setSpacing(2)
-            words.addWidget(text('Add your BIOS files again', 'name'))
-            self.notice_text = text('', 'dim', True)
-            words.addWidget(self.notice_text)
-            row.addLayout(words, 1)
-            row.addWidget(button('Open backup folder', lambda: open_folder(self.backup_folder)))
-            row.addWidget(button('Dismiss', self.dismiss))
-            col.addWidget(self.notice)
-
             card = QtWidgets.QFrame(objectName='card')
             row = QtWidgets.QHBoxLayout(card)
             row.setContentsMargins(16, 12, 12, 12)
@@ -1648,9 +2345,11 @@ if QtWidgets:
             area, col = scrolling()
             self.loader_button = button('Update…', self.choose_loader)
             self.firmware_button = button('Update…', self.install_firmware)
+            self.remove_button = button('Remove…', self.remove_loader)
             self.rescue_button = button('Install…', self.choose_rescue)
             self.backup_button = button('Back up…', self.backup)
             self.restore_button = button('Restore…', self.restore)
+            self.banks_button = button('Restore banks…', self.restore_banks)
             self.level = QtWidgets.QSlider(Qt.Horizontal)
             self.level.setRange(0, 255)
             self.level.setFixedWidth(170)
@@ -1659,17 +2358,20 @@ if QtWidgets:
             self.level_text.setFixedWidth(40)
             self.level_save = button('Save', self.save_level)
             self.level.valueChanged.connect(self.level_moved)
-            col.addLayout(self.heading('Software on the board', 'A loader update also installs the firmware that comes with this app.'))
+            col.addLayout(self.heading('Software on the board', 'Updates keep your banks and settings. The app backs up the board before it changes the loader.'))
             card, self.firmware_text = self.setting('EOS Lite firmware', self.firmware_button)
             col.addWidget(card)
-            card, self.loader_text = self.setting('EOS Lite Loader', self.loader_button)
+            card, self.loader_text = self.setting('EOS Lite Loader', self.remove_button, self.loader_button)
             col.addWidget(card)
             card, self.rescue_text = self.setting('Recovery mode', self.rescue_button)
             col.addWidget(card)
             col.addSpacing(10)
             col.addLayout(self.heading('Backup', 'Back up before you change anything important.'))
             card, line = self.setting('Whole board', self.restore_button, self.backup_button)
-            line.setText('Saves everything as one file, and each BIOS as its own file.')
+            line.setText('Saves everything as one file, and each BIOS as its own file. Restore erases the board first.')
+            col.addWidget(card)
+            card, line = self.setting('Banks and settings', self.banks_button)
+            line.setText('Puts back only what you choose, from a backup of this app or of EOS Lite Updater on the Xbox.')
             col.addWidget(card)
             col.addSpacing(10)
             col.addLayout(self.heading('LED', 'Set the color of each BIOS on the BIOS banks page.'))
@@ -1803,8 +2505,6 @@ if QtWidgets:
                 self.space.setText('Full' if not free else 'Empty' if free == room else '%s of %s free' % (size_text(free), size_text(room)))
                 self.usage.show_table(t)
                 self.usage.setAccessibleName(summary(t))
-                self.notice.setVisible(bool(self.notice_words))
-                self.notice_text.setText(self.notice_words or '')
                 self.show_start()
                 self.show_versions()
                 self.level.setValue(t.brightness)
@@ -1847,13 +2547,15 @@ if QtWidgets:
                 words += ' It is up to date.'
             self.firmware_text.setText(words)
             self.firmware_button.setText('Update…' if old else 'Install again…')
-            self.loader_text.setText('Installed. An update backs up and erases the whole board. You then need to add your BIOS files again.' if t.loader else
+            self.loader_text.setText(('Version %s is installed.' % dotted(t.loader_info.version) if t.loader_info and t.loader_info.version else
+                                      'Installed. It has no version tag.') + ' An update keeps your banks and settings.' if t.loader else
                                      'Not installed. It adds a menu on the Xbox where you choose, flash, and manage BIOS files. Your banks stay in place.')
             self.loader_button.setText('Update…' if t.loader else 'Install…')
+            self.remove_button.setVisible(t.loader)
             self.rescue_text.setText(
                 'Needs firmware 0.13.0 or later. Update the firmware first.' if not t.rescue_space else
-                'Installed. It starts if the loader fails. To start it yourself, hold BOOT for 5 seconds with the console on, '
-                'then turn the console off and on.' if t.rescue else
+                ('Version %s is installed. ' % dotted(t.rescue_info.version) if t.rescue_info and t.rescue_info.version else 'Installed. ')
+                + HOW_TO_START_RECOVERY if t.rescue else
                 'Not installed. It repairs the board from the Xbox if the loader fails. Your banks stay in place.')
             self.rescue_button.setText('Replace…' if t.rescue else 'Install…')
             self.rescue_button.setEnabled(t.rescue_space and not self.busy)
@@ -1861,7 +2563,7 @@ if QtWidgets:
         def enable(self):
             here = not self.busy
             for name in ('port', 'first_firmware', 'first_restore', 'add_button', 'level', 'backup_button',
-                         'restore_button', 'rescue_button', 'firmware_button', 'loader_button', 'leave_button', 'start', 'notice'):
+                         'restore_button', 'rescue_button', 'firmware_button', 'loader_button', 'remove_button', 'banks_button', 'leave_button', 'start'):
                 if hasattr(self, name):
                     getattr(self, name).setEnabled(here)
             if not hasattr(self, 'bar'):
@@ -1980,34 +2682,42 @@ if QtWidgets:
             self.enable()
 
         def leave(self):
-            self.table = self.notice_words = None
+            self.table = None
             self.status.setText('')
             self.refresh()
             self.look()
 
-        def dismiss(self):
-            self.notice_words = None
-            self.notice.hide()
-
         def read_board(self):
             def work(flash, say):
                 flash.check()
-                return describe(flash)
+                t = describe(flash)
+                return t, [] if t else lost_banks(flash)
 
-            def done(t):
-                if t:
-                    return self.loaded(t)
-                QtCore.QTimer.singleShot(0, self.set_up)
+            def done(result):
+                if result[0]:
+                    return self.loaded(result[0])
+                QtCore.QTimer.singleShot(0, lambda: self.set_up(result[1]))
             self.run('Reading the board', work, done)
 
-        def set_up(self):
-            d = Dialog(self, 'Set up this board', 'This board has no list of banks yet. Setup saves what is on it now to a file on this '
+        def set_up(self, lost=()):
+            d = Dialog(self, 'The list of banks is missing' if lost else 'Set up this board',
+                       lost_words(lost) + '\n\nRestore your banks from a backup, or set up a new, empty list. Setup backs up the whole '
+                       'board first.' if lost else
+                       'This board has no list of banks yet. Setup saves what is on it now to a file on this '
                        'computer. If a BIOS is installed, setup keeps it as bank 1.')
-            if d.finish('Set up').exec() != QtWidgets.QDialog.Accepted:
+            d.finish('Set up a new list' if lost else 'Set up', 'danger' if lost else 'main')
+            if lost:
+                d.choice('Restore from a backup…', 2)
+            answer = d.exec()
+            if answer == 2:
+                def ready(t):
+                    QtCore.QTimer.singleShot(0, lambda: self.restore_banks(t))
+                return self.run('Reading the board', lambda flash, say: new_table(flash), ready)
+            if answer != QtWidgets.QDialog.Accepted:
                 return
 
             def work(flash, say):
-                first_use(flash, say, os.path.join(new_folder(), 'banks-before-setup.bin'))
+                first_use(flash, say, os.path.join(new_folder(), 'banks-before-setup.bin'), True)
                 return describe(flash)
             self.run('Setting up banks', work, self.loaded)
 
@@ -2039,41 +2749,74 @@ if QtWidgets:
             if not path:
                 return
             try:
-                read_loader(path)
+                new = read_packed(path, 'recovery')
             except (Stop, OSError) as e:
                 return self.tell('This file does not work', str(e))
-            d = Dialog(self, 'Install recovery mode?', '%s\n\nThis goes to a separate area that the Xbox cannot change. '
-                       'Your loader, banks, and settings stay in place.' % os.path.normpath(path))
+            found = findings(Change(self.table, rescue=new))
+            d = Dialog(self, 'Install recovery mode?', '%s\n%s\n\nThis goes to a separate area that the Xbox cannot change. '
+                       'Your loader, banks, and settings stay in place.' % (title(new), os.path.normpath(path)))
+            card, words = note_card()
+            show_findings(card, words, found)
+            d.box.addWidget(card)
             answer = d.finish('Install').choice('Choose another file…', 2).exec()
             if answer == 2:
                 other = self.pick('Choose the packed recovery image', path)
                 return self.choose_rescue(other) if other else None
-            if answer == QtWidgets.QDialog.Accepted:
+            if answer == QtWidgets.QDialog.Accepted and self.compatible(found):
                 def edit(flash, t):
                     install_rescue(flash, path, self.job.log.emit)
-                    t.rescue = True
+                    t.rescue, t.rescue_info = True, new._replace(data=None)
                     return 'saved'
                 self.change('Installing recovery mode', edit)
 
+        def compatible(self, found, firmware=False):
+            """Show warnings, if there are any. Return True to go ahead."""
+            if not warnings(found):
+                return True
+            answer = CompatibilityDialog(self, found, newer_helps(found) and not firmware).exec()
+            if answer == CompatibilityDialog.FIRMWARE:
+                QtCore.QTimer.singleShot(0, self.install_firmware)
+            return answer == QtWidgets.QDialog.Accepted
+
         def open_loader(self, path):
             try:
-                read_loader(path)
-                version = max(firmware_for()[1] or (0, 0, 0), self.table.version or (0, 0, 0))
-                need_firmware(version)
+                if packed_kind(path) == 'recovery':
+                    return self.choose_rescue(path)
+                new, version = read_packed(path), newest(self.table.version)
+                need_firmware(self.table.version)
             except (Stop, OSError) as e:
                 return self.tell('This file does not work', str(e))
             if self.table.loader:
-                d = EraseDialog(self, self.table, path, version)
+                d = UpdateDialog(self, self.table, new, version)
+                d.refresh()
             else:
-                d = Dialog(self, 'Install the loader?', '%s\n\nThe loader starts when the Xbox turns on. '
-                           'Your banks and recovery stay in place.' % os.path.normpath(path)).finish('Install')
+                found = findings(Change(self.table, loader=new))
+                d = Dialog(self, 'Install the loader?', '%s\n%s\n\nThe loader starts when the Xbox turns on. '
+                           'Your banks and recovery stay in place.' % (title(new), os.path.normpath(path)))
+                card, words = note_card()
+                show_findings(card, words, found)
+                d.box.addWidget(card)
+                d.finish('Install')
             answer = d.choice('Choose another file…', 2).exec()
             if answer == 2:
                 other = self.pick('Choose the packed loader image', path)
                 if other:
                     self.open_loader(other)
+            elif answer == QtWidgets.QDialog.Accepted and not self.compatible(d.found() if self.table.loader else found):
+                return
             elif answer == QtWidgets.QDialog.Accepted and self.table.loader:
-                self.run('Updating the loader', lambda flash, say: update_loader(flash, path, say, d.root), self.updated)
+                if d.clean.isChecked():
+                    source, c, saved = d.source.currentData(), d.choices, d.saved
+                    chosen, settings, start = c.banks(), c.on('settings'), c.on('start')
+                    return self.run('Installing the loader', lambda flash, say: clean_install(
+                        flash, new, say, d.root, saved, chosen, settings, start, source == 'none'), self.updated)
+                t = self.table.copy()
+
+                def work(flash, say):
+                    folder = replace_loader(flash, new, say, d.root)
+                    t.loader_info = new._replace(data=None)
+                    return t, folder, ['Your banks and settings did not change.']
+                self.run('Updating the loader', work, self.updated)
             elif answer == QtWidgets.QDialog.Accepted:
                 def edit(flash, t):
                     install_loader(flash, t, path, self.job.log.emit)
@@ -2081,29 +2824,52 @@ if QtWidgets:
                 self.change('Installing the loader', edit)
 
         def updated(self, result):
-            had = bank_list(self.table)
-            self.table, self.backup_folder = result
-            self.pages.setCurrentIndex(1)
-            if had:
-                self.notice_words = 'The loader update erased all banks. Your files are in %s' % self.backup_folder
-            QtCore.QTimer.singleShot(0, lambda: self.after_update(had))
+            self.table, self.backup_folder, lines = result
+            QtCore.QTimer.singleShot(0, lambda: self.report('The loader is updated', lines or ['All banks are empty.'], self.backup_folder))
 
-        def after_update(self, had):
-            d = Dialog(self, 'The loader is updated',
-                       ('All banks are now empty. Flash your BIOS files again:\n\n%s\n\nEach one is saved as a file in:\n%s' %
-                        ('\n'.join('•  ' + b for b in had), self.backup_folder)) if had else
-                       'A backup of the board is in:\n%s' % self.backup_folder)
-            d.finish('Add BIOS…' if had else 'Close', cancel='Later' if had else None)
-            d.choice('Open backup folder', 2)
-            answer = d.exec()
-            if answer == 2:
-                open_folder(self.backup_folder)
-            elif had and answer == QtWidgets.QDialog.Accepted:
-                self.choose_bios()
+        def report(self, words, lines, folder):
+            d = Dialog(self, words, '\n'.join(lines) + '\n\nThe backup is in:\n' + folder)
+            if d.finish('Close', cancel=None).choice('Open backup folder', 2).exec() == 2:
+                open_folder(folder)
+
+        def remove_loader(self):
+            t = self.table.copy()
+            if not bank_list(t):
+                return self.tell('Add a BIOS first', 'Without the loader, the board needs a BIOS that it can start.')
+            d = RemoveDialog(self, t)
+            if d.exec() == QtWidgets.QDialog.Accepted:
+                boot = d.start.currentData()
+
+                def work(flash, say):
+                    return t, remove_loader(flash, t, boot, say)
+
+                def done(result):
+                    self.table = result[0]
+                    QtCore.QTimer.singleShot(0, lambda: self.report('The loader is removed', [
+                        'The Xbox starts %s.' % (t.name[IDS.index(boot)] or LABEL[IDS.index(boot)])], result[1]))
+                self.run('Removing the loader', work, done)
+
+        def restore_banks(self, table=None):
+            """table: for a board without a list of banks, so the window doesn't show it yet."""
+            t, saved = (table or self.table).copy(), choose_backup(self)
+            if not saved:
+                return
+            d = RestoreBanksDialog(self, t, saved)
+            if d.exec() == QtWidgets.QDialog.Accepted:
+                c = d.choices
+                banks, settings, start = c.banks(), c.on('settings'), c.on('start')
+
+                def work(flash, say):
+                    return t, restore_banks(flash, t, saved, banks, say, settings, start)
+
+                def done(result):
+                    self.table = result[0]
+                    QtCore.QTimer.singleShot(0, lambda: self.report('The banks are restored' if banks else 'The settings are restored', result[1], saved.path))
+                self.run('Restoring banks', work, done)
 
         def choose_bios(self, at=None):
             path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                self, 'Choose a BIOS', self.backup_folder if self.notice_words else '', 'BIOS files (*.bin *.rom);;All files (*)')
+                self, 'Choose a BIOS', self.backup_folder or '', 'BIOS files (*.bin *.rom);;All files (*)')
             if path:
                 self.add(path, at)
 
@@ -2219,7 +2985,7 @@ if QtWidgets:
                 self.run('Restoring the backup', lambda flash, say: restore(flash, data, say), self.restored)
 
         def restored(self, t):
-            self.notice_words, self.table = None, t
+            self.table = t
             self.status.setText('Restored the backup')
 
         def pick_firmware(self, folder=None):
@@ -2235,27 +3001,42 @@ if QtWidgets:
                 parts, version = read_firmware(folder)
             except (Stop, OSError) as e:
                 return self.tell('The firmware files do not work', str(e))
+            found = findings(Change(self.table, firmware=app_version(parts[0x10000]))) if self.table else []
             d = Dialog(self, 'Install EOS Lite %s?' % version,
                        os.path.normpath(folder) + '\n\nYour banks and loader stay in place. Only use this on an EOS Lite board, and keep USB connected until it finishes.')
             loader, box = self.bundled(), None
             if loader and not self.table:
                 box = QtWidgets.QCheckBox('This is a new board. Also install %s' % loader_name(loader))
                 d.box.addWidget(box)
+            card, words = note_card()
+            show_findings(card, words, found)
+            d.box.addWidget(card)
             answer = d.finish('Install').choice('Choose another file…', 2).exec()
             if answer == 2:
                 return self.pick_firmware(folder)
-            if answer != QtWidgets.QDialog.Accepted:
+            if answer != QtWidgets.QDialog.Accepted or not self.compatible(found, True):
                 return
             if box and box.isChecked():
                 return self.run('Installing EOS Lite %s and the loader' % version,
                                 lambda flash, say: install_both(flash, parts, loader, say), self.loaded)
+
+            table = self.table
+
+            def work(flash, say):
+                now = table
+                if not now:                  # a new board, or one that was not read yet
+                    now = describe(flash) if known_layout(flash.read(0x8000, 0xC00)) else None
+                    if warnings(findings(Change(now, firmware=app_version(parts[0x10000])))):
+                        raise Stop('This firmware does not match what is on the board. Connect to the board first, then install the '
+                                   'firmware on the Board page to see what that means. Nothing was written.')
+                write_firmware(flash, parts, say, now)
 
             def done(_):
                 if self.table:
                     self.table.version = app_version(parts[0x10000])
                     self.table.rescue_space = RESCUE in parse_partitions(parts[0x8000])
                 self.status.setText('Installed EOS Lite %s%s' % (version, '' if self.table else '. Select Connect to set up its banks.'))
-            self.run('Installing EOS Lite ' + version, lambda flash, say: flash.write_all(parts), done)
+            self.run('Installing EOS Lite ' + version, work, done)
 
         def tell(self, title, detail):
             Dialog(self, title, detail).finish('Close', None, cancel=None).exec()
