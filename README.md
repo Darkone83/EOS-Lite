@@ -5,13 +5,15 @@
 # EOS Lite
 
 **A compact original Xbox modchip by Darkone83**  
-RC1 firmware **r0.14.3** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+Firmware **[r0.14.4](docs/EOS-Lite-r0.14.4-Release-Notes.md)** · Desktop Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
 
 **[Bare-wire installation](#bare-wire-installation)** · **[Open EOS Lite Web Manager](https://darkone83.dev/EOSLite/)** · [RC1 release notes](docs/EOS-Lite-RC1-Release-Notes.md) · [USB setup guide](tools/README.md#web-manager)
 
 EOS Lite lets you keep up to twelve 256 KiB BIOS images on a Waveshare ESP32-C6-Zero. Boot straight into your favorite BIOS or start in Loader to switch banks, flash a new image or change the LED color for each bank.
 
 You can [back up your banks or update Loader](Updater/README.md) right from the Xbox dashboard. For a full backup, disconnect the board from the Xbox and connect it to your computer over USB. Use [Web Manager](tools/README.md#web-manager) or [Desktop Manager](tools/README.md#backups-and-loader-updates).
+
+**Already running RC1?** The [r0.14.4 firmware update](docs/EOS-Lite-r0.14.4-Release-Notes.md) is for Loader and Recovery images built with PrometheOS 1.6.0 Xenium. If the stock RC1 bundle works for you, you can stay on r0.14.3.
 
 **If Loader won’t start**, an installed copy of [Recovery](Recovery/README.md#repair-the-loader) can take over. Open its web page from another device on your network and upload a packed Loader image. Recovery keeps the upload in RAM, so the repair works without a hard drive. Your BIOS banks stay intact. To start Recovery manually, use the [Recovery bridge](PCB/README.md#recovery-bridge) on the back of the carrier.
 
@@ -32,7 +34,7 @@ You can [back up your banks or update Loader](Updater/README.md) right from the 
 
 **Building from source?** [Build and flash the firmware](ESP32%20C6/README.md#build-and-flash) with ESP-IDF 5.5.5. Use Desktop Manager to install your own BIOS or [packed Loader](Loader/README.md#install-or-replace), then install [Recovery](Recovery/README.md#build-and-install) through **Board → Recovery mode**. This repository contains no compiled firmware, packed Xbox application or SDK.
 
-**Packing for RC1 (r0.14.3).** Loader and Recovery both use the **Xenium build of PrometheOS 1.5.0** as their base. Supply your own complete 2 MiB Xenium image as the packing template. The Xenium build of PrometheOS 1.6.0 requires C6 firmware r0.14.4 or newer. See the [packer compatibility table](tools/README.md#loader-packaging).
+**Packing Loader or Recovery?** Use the complete 2 MiB **Xenium build of PrometheOS**. Firmware r0.14.4 supports the 1.5.0 template used by RC1 and targets the startup issue with 1.6.0. See [which packer to use](tools/README.md#loader-packaging).
 
 ## Bare-wire installation
 

@@ -2,6 +2,8 @@
 
 ## Web Manager
 
+**Updating to [r0.14.4](../docs/EOS-Lite-r0.14.4-Release-Notes.md)?** Check the firmware version before writing. For a local r0.14.4 package, use [Desktop Manager](#usb-programming) to update just the firmware. You can keep Loader, Recovery and your BIOS banks.
+
 Open [EOS Lite Web Manager](https://darkone83.dev/EOSLite/) in desktop Chrome or Edge to program an 8 MiB Waveshare ESP32-C6-Zero over USB. For r0.12.1 or a different partition layout, use [Desktop Manager 1.4 for migration](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
 
 **Disconnect the carrier from the Xbox first.** Close other serial tools, connect a USB data cable, choose **Connect USB** and select the board. If it is missing, hold BOOT, tap RESET, release BOOT and try again.
@@ -79,7 +81,7 @@ Use the **Xenium build of PrometheOS** as the base for both [Loader](../Loader/R
 
 Confirm that the PrometheOS build targets Xenium before packing. The scripts do not verify the target. Select the packer by PrometheOS version, independently of the Xbox motherboard revision. Keep [eos_tag.py](eos_tag.py) beside both packers.
 
-**RC1 (r0.14.3) uses the Xenium build of PrometheOS 1.5.0.**
+**r0.14.4 is the minimum firmware for PrometheOS 1.6.0 Xenium.** RC1 (r0.14.3) uses the 1.5.0 Xenium build. You can keep those images when updating the firmware.
 
 | PrometheOS Xenium build | Packer | XBE bank | Minimum C6 firmware |
 | --- | --- | --- | --- |
@@ -88,7 +90,7 @@ Confirm that the PrometheOS build targets Xenium before packing. The scripts do 
 
 The bank sizes include the 8-byte descriptor. For the Xenium build of PrometheOS 1.6.0, run the pack and verify commands with `tools/eos_pack_v2.py` on Windows with `makecab.exe` and `expand.exe` available.
 
-For RC1, run these commands from the tree root. Replace `template.bin` with the path to your 1.5.0 Xenium image. Use separate input and output files. Keep the product and version arguments to tag each image.
+For the 1.5.0 Xenium template used by RC1, run these commands from the tree root. Replace `template.bin` with the path to your 1.5.0 Xenium image. Use separate input and output files. Keep the product and version arguments to tag each image.
 
 ```sh
 python -m pip install lz4

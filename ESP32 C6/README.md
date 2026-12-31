@@ -4,13 +4,15 @@
 
 The ESP32-C6 serves boot images to the Xbox over the LPC bus. It supports the Xenium LED and bank ports (`0xEE` and `0xEF`), EOS command ports (`0xEC` and `0xED`) and a polled Super I/O serial port.
 
-**Installing [RC1](../docs/EOS-Lite-RC1-Release-Notes.md)?** RC1 ships with r0.14.3. Use [Web Manager](../tools/README.md#web-manager) on an erased board or one with a matching layout. If you’re upgrading from r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
+**Updating from r0.14.3?** Follow the [r0.14.4 firmware update guide](../docs/EOS-Lite-r0.14.4-Release-Notes.md). Keep your existing Loader, Recovery and BIOS banks. The flash layout hasn’t changed.
 
-**Building from `main`?** This directory contains r0.14.4. [Build and flash the firmware](#build-and-flash), then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14).
+**Building from source?** [Build and flash the firmware](#build-and-flash), then install your images with [Desktop Manager 1.4](../tools/README.md#eos-lite-manager-14).
 
 r0.14.4 keeps the LPC bus active while Loader or Recovery starts. It delays LED updates and trace saves so the C6 can catch the kernel’s next bank selection. This change targets a startup issue with the Xenium build of PrometheOS 1.6.0. [Xbox hardware testing is still pending for r0.14.4](../docs/README.md#validation).
 
-Both versions use GPIO22 for the [Recovery bridge](../PCB/README.md#recovery-bridge) and keep the r0.14.1 bank layout. Leave the bridge open for normal use. Skip r0.14.2, which used GPIO17 (serial RX) for Recovery.
+The [RC1 bundle](../docs/EOS-Lite-RC1-Release-Notes.md) ships with r0.14.3. Use [Web Manager](../tools/README.md#web-manager) on an erased board or one with a matching layout. If you’re upgrading from r0.12.1, follow the [desktop migration steps](../docs/EOS-Lite-r0.14.3-Release-Notes.md#upgrade-from-r0121).
+
+r0.14.3 and r0.14.4 both use GPIO22 for the [Recovery bridge](../PCB/README.md#recovery-bridge) and keep the r0.14.1 bank layout. Leave the bridge open for normal use. Skip r0.14.2, which used GPIO17 (serial RX) for Recovery.
 
 ## Banks
 

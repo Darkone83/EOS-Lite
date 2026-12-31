@@ -14,7 +14,7 @@ If you used **Stage board** in Web Manager to install [RC1](../docs/EOS-Lite-RC1
 ## Build and install
 
 1. With Visual Studio and RXDK, set `RXDK_LIBS` to the SDK root including its trailing backslash. Open [EOS-Lite-Recovery.slnx](EOS-Lite-Recovery.slnx) and build **Release / x86**. The [project](EOS/EOS.vcxproj) copies the XBE to `EOS/Release/Build/EOSLiteRecovery/default.xbe`.
-2. For RC1 (r0.14.3), use the **Xenium build of PrometheOS 1.5.0**. Run the commands below from the source tree root, replacing `template.bin` with the path to the complete 2 MiB Xenium image. The Xenium build of PrometheOS 1.6.0 requires the [Windows LZX packer](../tools/README.md#loader-packaging) and C6 firmware r0.14.4 or newer.
+2. The commands below use the **Xenium build of PrometheOS 1.5.0** and work with r0.14.4 or RC1 (r0.14.3). Run them from the source tree root, replacing `template.bin` with the path to your complete 2 MiB Xenium image. For PrometheOS 1.6.0 Xenium, use the [Windows LZX packer](../tools/README.md#loader-packaging) and [C6 firmware r0.14.4](../docs/EOS-Lite-r0.14.4-Release-Notes.md) or newer.
 3. Disconnect the board from the Xbox and connect it over USB. Make a [full backup](../tools/README.md#backups-and-loader-updates). Use **Board → Recovery mode** or the last command below, substituting your port.
 
 ```sh
@@ -28,7 +28,7 @@ python tools/eos_lite_manager.py -p COM9 recovery-mode EOS-Lite-Recovery-0.1.0.b
 
 ## Enter Recovery
 
-- **Recovery bridge (r0.14.3).** Unplug the Xbox and disconnect USB. Bridge the [Recovery pads](../PCB/README.md#recovery-bridge) to connect GPIO22 to ground. On the next cold start, the Xbox will boot Recovery even if you normally boot straight into a BIOS. If the LED briefly turns red and the console boots normally, check that Recovery is installed. If it’s missing, install it over USB before trying again.
+- **Recovery bridge (r0.14.3 and later).** Unplug the Xbox and disconnect USB. Bridge the [Recovery pads](../PCB/README.md#recovery-bridge) to connect GPIO22 to ground. On the next cold start, the Xbox will boot Recovery even if you normally boot straight into a BIOS. If the LED briefly turns red and the console boots normally, check that Recovery is installed. If it’s missing, install it over USB before trying again.
 - **Automatic.** When Loader is the power-on choice, a missing Loader or an interrupted update with no valid header can start Recovery immediately. Repeated failed starts also trigger it. Three attempts that load the kernel without an application command or twelve early failures reach the threshold. Mixed failures accumulate points. See the [firmware rules](../ESP32%20C6/README.md#recovery-mode).
 - **Manual.** With the console already running, hold BOOT for five seconds until the LED shows a rainbow. Release it, then power-cycle the console. A red indication after the hold means the board found no installed Recovery image. Use manual entry if Loader hangs after issuing its first command.
 

@@ -1,9 +1,10 @@
 # EOS Lite documentation
 
-**RC1** · Firmware **r0.14.3** · Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
+Firmware **r0.14.4** · Manager **1.4** · Loader **0.4.0** · Recovery **0.1.0** · Updater **0.1.0**
 
 | I want to… | Guide |
 | --- | --- |
+| Update from r0.14.3 or use PrometheOS 1.6.0 Xenium | [r0.14.4 release notes and upgrade steps](EOS-Lite-r0.14.4-Release-Notes.md) |
 | Read the RC1 overview and choose an installation method | [RC1 release notes](EOS-Lite-RC1-Release-Notes.md) |
 | Stage a new board, repair one component or save a full USB backup | [Open Web Manager](https://darkone83.dev/EOSLite/) · [Web Manager guide](../tools/README.md#web-manager) |
 | See what changed and upgrade from r0.12.1 | [r0.14.3 release notes](EOS-Lite-r0.14.3-Release-Notes.md) |
@@ -38,7 +39,7 @@ These issues surfaced in simulations. The first two can put your BIOS banks at r
 
 ### Xbox hardware
 
-**RC1 firmware r0.14.3 and Updater 0.1.0 have been tested on original Xbox hardware.** The firmware on `main` is r0.14.4. Xbox testing for that build is still pending.
+Xbox testing is still pending for r0.14.4. RC1 firmware r0.14.3 and Updater 0.1.0 have been tested on original Xbox hardware.
 
 Earlier versions also booted into Recovery automatically after a Bank 0 failure.
 

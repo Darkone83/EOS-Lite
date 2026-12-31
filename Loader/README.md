@@ -2,13 +2,13 @@
 
 Use Loader on your Xbox or through its web interface to choose a BIOS, set bank colors and adjust the startup countdown. You can boot, manage and back up all twelve banks in Loader 0.4.0.
 
-RC1 pairs [firmware r0.14.3](../docs/EOS-Lite-r0.14.3-Release-Notes.md) with [Manager 1.4](../tools/README.md). Loader requires at least [C6 firmware](../ESP32%20C6/README.md) r0.11.0. To use banks 5–12, you’ll need r0.14.0 or later and the extended partition layout. Older layouts give you banks 1–4 and the writable recovery BIOS.
+You can keep Loader 0.4.0 when updating from [RC1 firmware r0.14.3](../docs/EOS-Lite-r0.14.3-Release-Notes.md) to r0.14.4 with [Desktop Manager 1.4](../tools/README.md). Loader packed with PrometheOS 1.5.0 Xenium requires [C6 firmware](../ESP32%20C6/README.md) r0.11.0 or later. To use banks 5–12, you’ll need r0.14.0 or later and the extended partition layout. Older layouts give you banks 1–4 and the writable recovery BIOS.
 
 ## Build and pack
 
 1. Install Visual Studio with RXDK. Set `RXDK_LIBS` to the folder containing `include`, `lib` and `bin`. Include the trailing backslash.
 2. Open [EOS-Lite-Loader.slnx](EOS-Lite-Loader.slnx). Build **Release / x86**. The [project](EOS/EOS.vcxproj) uses Win32 and copies the result to `EOS/Release/Build/EOSLite/default.xbe`.
-3. For RC1 (r0.14.3), use the **Xenium build of PrometheOS 1.5.0**. Run the commands below from the source tree root, replacing `template.bin` with the path to the complete 2 MiB Xenium image. The Xenium build of PrometheOS 1.6.0 requires the [Windows LZX packer](../tools/README.md#loader-packaging) and C6 firmware r0.14.4 or newer.
+3. The commands below use the **Xenium build of PrometheOS 1.5.0** and work with r0.14.4 or RC1 (r0.14.3). Run them from the source tree root, replacing `template.bin` with the path to your complete 2 MiB Xenium image. For PrometheOS 1.6.0 Xenium, use the [Windows LZX packer](../tools/README.md#loader-packaging) and [C6 firmware r0.14.4](../docs/EOS-Lite-r0.14.4-Release-Notes.md) or newer.
 
 ```sh
 python -m pip install lz4

@@ -49,7 +49,11 @@ The V1.1 carrier provides the connections shown above for the Waveshare ESP32-C6
 | [Pick and place](PickAndPlace.xlsx) | Component positions, sides and rotations |
 | [EOS Lite PCB archive](EOS%20Lite.zip) | Board fabrication package |
 
-### Assembly for r0.14.3
+<a id="assembly-for-r0143"></a>
+
+### Assembly for V1.1
+
+Firmware [r0.14.4](../docs/EOS-Lite-r0.14.4-Release-Notes.md) uses the same wiring and components as r0.14.3. If you already have RC1 installed, no hardware changes are needed.
 
 Fit U2 (ESP32-C6-Zero), D1 (SS14), RN1 (Yageo YC164-JR-0722RL), LPC and XSMB. D0 is a solder pad.
 
@@ -67,7 +71,9 @@ On the [back of the updated V1.1 board](PCB_Back.png), find the boxed pair marke
 
 Earlier boards may also say V1.1. Check for the labeled pads before using this procedure. On boards without the pads, use the [BOOT button procedure](../Recovery/README.md#enter-recovery). Avoid r0.14.2, which used the serial RX pin (GPIO17).
 
-## Electrical connections for r0.14.3
+<a id="electrical-connections-for-r0143"></a>
+
+## Electrical connections for V1.1
 
 | Signal | C6 GPIO | Installation |
 | --- | --- | --- |

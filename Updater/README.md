@@ -11,13 +11,15 @@ Run Updater from your Xbox dashboard to update Loader, manage BIOS banks or save
 
 ## Build and launch
 
-1. Use [C6 firmware](../ESP32%20C6/README.md) r0.13.0 or later. Banks 5–12 require r0.14.0 or later and the extended partition layout. This release pairs r0.14.3 with Loader 0.4.0.
+1. Use [C6 firmware](../ESP32%20C6/README.md) r0.13.0 or later. Banks 5–12 require r0.14.0 or later and the extended partition layout. When updating from RC1 (r0.14.3) to r0.14.4, keep Updater 0.1.0 and Loader 0.4.0.
 2. In Visual Studio with RXDK installed, open [EOS-Lite-Updater.slnx](EOS-Lite-Updater.slnx). Set `RXDK_LIBS` to the RXDK root with a trailing backslash. Build **Release / x86**.
 3. Copy the `EOS/Release/Build/EOS Lite Updater/` folder to your Xbox applications directory. Start `default.xbe` from the dashboard. The XBE runs directly from disk. Only Loader and Recovery use the image packers.
 
 ## Update Loader
 
-**For RC1 (r0.14.3), use a Loader packed with the Xenium build of PrometheOS 1.5.0.** The Xenium build of PrometheOS 1.6.0 requires r0.14.4 or newer. Updater checks the [minimum firmware in the Loader tag](../tools/README.md#product-tags) and rejects images that require newer firmware. Older tags may omit that requirement, so check the template target and version yourself.
+**Updating the C6 firmware?** Use [Desktop Manager over USB](../docs/EOS-Lite-r0.14.4-Release-Notes.md). Updater replaces Loader on the Xbox. It leaves the C6 firmware alone.
+
+Loader images built with **PrometheOS 1.6.0 Xenium** require r0.14.4 or newer. If you’re staying on RC1 (r0.14.3), use the 1.5.0 Xenium build. Updater checks the [minimum firmware in the Loader tag](../tools/README.md#product-tags). Older tags can omit that requirement, so check the template before installing.
 
 Before updating, save a full flash backup over USB and confirm Recovery is installed. Web Manager includes Recovery when you use **Stage board**. For a desktop installation, use **Board → Recovery mode**. If Recovery is absent, a power failure during an update may require USB repair.
 
